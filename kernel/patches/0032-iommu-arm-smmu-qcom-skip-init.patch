@@ -1,0 +1,105 @@
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu.c
+@@ -1677,6 +1677,8 @@
+ {
+ 	int i;
+ 	u32 reg;
++	bool skip_init = smmu->dev->of_node &&
++			 of_property_read_bool(smmu->dev->of_node, "qcom,skip-init");
+ 
+ 	/* clear global FSR */
+ 	reg = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_sGFSR);
+@@ -1686,15 +1688,19 @@
+ 	 * Reset stream mapping groups: Initial values mark all SMRn as
+ 	 * invalid and all S2CRn as bypass unless overridden.
+ 	 */
+-	for (i = 0; i < smmu->num_mapping_groups; ++i)
+-		arm_smmu_write_sme(smmu, i);
++	if (!skip_init) {
++		for (i = 0; i < smmu->num_mapping_groups; ++i)
++			arm_smmu_write_sme(smmu, i);
+ 
+-	/* Make sure all context banks are disabled and clear CB_FSR  */
+-	for (i = 0; i < smmu->num_context_banks; ++i) {
+-		arm_smmu_write_context_bank(smmu, i);
+-		arm_smmu_cb_write(smmu, i, ARM_SMMU_CB_FSR, ARM_SMMU_CB_FSR_FAULT);
++		/* Make sure all context banks are disabled and clear CB_FSR  */
++		for (i = 0; i < smmu->num_context_banks; ++i) {
++			arm_smmu_write_context_bank(smmu, i);
++			arm_smmu_cb_write(smmu, i, ARM_SMMU_CB_FSR, ARM_SMMU_CB_FSR_FAULT);
++		}
++	} else {
++		dev_notice(smmu->dev, "\tqcom,skip-init: preserved bootloader SMR/S2CR and context banks\n");
+ 	}
+ 
+ 	/* Invalidate the TLB, just in case */
+ 	arm_smmu_gr0_write(smmu, ARM_SMMU_GR0_TLBIALLH, QCOM_DUMMY_VAL);
+ 	arm_smmu_gr0_write(smmu, ARM_SMMU_GR0_TLBIALLNSNH, QCOM_DUMMY_VAL);
+@@ -2098,6 +2104,12 @@
+ 	int idx, cnt = 0;
+ 	u32 reg;
+ 
++	if (smmu->dev->of_node &&
++	    of_property_read_bool(smmu->dev->of_node, "qcom,skip-init")) {
++		dev_notice(smmu->dev, "\tqcom,skip-init: skipping RMR CLIENTPD disable\n");
++		return;
++	}
++
+ 	INIT_LIST_HEAD(&rmr_list);
+ 	iort_get_rmr_sids(dev_fwnode(smmu->dev), &rmr_list);
+ 
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+@@ -280,6 +280,8 @@
+ 	unsigned int last_s2cr;
+ 	u32 reg;
+ 	u32 smr;
++	bool skip_init = smmu->dev->of_node &&
++			 of_property_read_bool(smmu->dev->of_node, "qcom,skip-init");
+ 	int i;
+ 
+ 	/*
+@@ -308,6 +310,34 @@
+ 		smmu->num_mapping_groups = 128;
+ 	}
+ 
++	if (skip_init) {
++		dev_info(smmu->dev, "qcom,skip-init: sCR0=0x%08x groups=%u cbs=%u\n",
++			 arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_sCR0),
++			 smmu->num_mapping_groups, smmu->num_context_banks);
++		for (i = 0; i < smmu->num_mapping_groups; i++) {
++			u32 s2cr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_S2CR(i));
++
++			smr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(i));
++			if ((smr & ARM_SMMU_SMR_VALID) || s2cr)
++				dev_info(smmu->dev, "  boot[%d]: SMR=0x%08x S2CR=0x%08x\n",
++					 i, smr, s2cr);
++			if (FIELD_GET(ARM_SMMU_SMR_VALID, smr)) {
++				u32 type = FIELD_GET(ARM_SMMU_S2CR_TYPE, s2cr);
++				u8 cb = FIELD_GET(ARM_SMMU_S2CR_CBNDX, s2cr);
++
++				smr &= ~ARM_SMMU_SMR_VALID;
++				smmu->smrs[i].id = FIELD_GET(ARM_SMMU_SMR_ID, smr);
++				smmu->smrs[i].mask = FIELD_GET(ARM_SMMU_SMR_MASK, smr);
++				smmu->smrs[i].valid = true;
++				smmu->s2crs[i].type = type;
++				smmu->s2crs[i].privcfg = FIELD_GET(ARM_SMMU_S2CR_PRIVCFG, s2cr);
++				smmu->s2crs[i].cbndx = cb;
++				if (type == S2CR_TYPE_TRANS && cb < smmu->num_context_banks)
++					set_bit(cb, smmu->context_map);
++			}
++		}
++	}
++
+ 	last_s2cr = ARM_SMMU_GR0_S2CR(smmu->num_mapping_groups - 1);
+ 
+ 	/*
+@@ -333,7 +362,7 @@
+ 		arm_smmu_gr1_write(smmu, ARM_SMMU_GR1_CBAR(qsmmu->bypass_cbndx), reg);
+ 	}
+ 
+-	for (i = 0; i < smmu->num_mapping_groups; i++) {
++	for (i = 0; !skip_init && i < smmu->num_mapping_groups; i++) {
+ 		smr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(i));
+ 
+ 		if (FIELD_GET(ARM_SMMU_SMR_VALID, smr)) {

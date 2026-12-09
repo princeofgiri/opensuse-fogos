@@ -1,0 +1,27 @@
+--- a/drivers/soc/qcom/qcom_pd_mapper.c	2025-02-21 20:01:47.000000000 +0700
++++ b/drivers/soc/qcom/qcom_pd_mapper.c	2026-12-04 11:29:32.094156989 +0700
+@@ -478,6 +478,16 @@
+ 	NULL,
+ };
+ 
++static const struct qcom_pdm_domain_data *sm6375_domains[] = {
++	&adsp_audio_pd,
++	&adsp_root_pd_pdr,
++	&adsp_sensor_pd,
++	&cdsp_root_pd,
++	&mpss_root_pd_gps_pdr,
++	&mpss_wlan_pd,
++	NULL,
++};
++
+ static const struct qcom_pdm_domain_data *sm8150_domains[] = {
+ 	&adsp_audio_pd,
+ 	&adsp_root_pd,
+@@ -553,6 +563,7 @@
+ 	{ .compatible = "qcom,sm4250", .data = sm6115_domains, },
+ 	{ .compatible = "qcom,sm6115", .data = sm6115_domains, },
+ 	{ .compatible = "qcom,sm6350", .data = sm6350_domains, },
++	{ .compatible = "qcom,sm6375", .data = sm6375_domains, },
+ 	{ .compatible = "qcom,sm7325", .data = sc7280_domains, },
+ 	{ .compatible = "qcom,sm8150", .data = sm8150_domains, },
+ 	{ .compatible = "qcom,sm8250", .data = sm8250_domains, },

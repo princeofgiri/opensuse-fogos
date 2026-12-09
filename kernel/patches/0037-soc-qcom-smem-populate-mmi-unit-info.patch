@@ -1,0 +1,185 @@
+--- a/drivers/soc/qcom/smem.c	2026-12-08 13:27:59.250910325 +0700
++++ b/drivers/soc/qcom/smem.c	2026-12-08 13:27:59.571774384 +0700
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/hwspinlock.h>
++#include <linux/init.h>
+ #include <linux/io.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+@@ -13,6 +14,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/sizes.h>
+ #include <linux/slab.h>
++#include <linux/string.h>
+ #include <linux/soc/qcom/smem.h>
+ #include <linux/soc/qcom/socinfo.h>
+ 
+@@ -1112,6 +1114,157 @@
+ 	return 0;
+ }
+ 
++#define SMEM_ID_VENDOR0		134
++#define MMI_UNIT_INFO_SMEM_SIZE	1024
++#define MMI_UNIT_INFO_VER	3
++
++struct qcom_mmi_unit_info {
++	u32 version;
++	u32 system_rev;
++	u32 system_serial_low;
++	u32 system_serial_high;
++	char machine[33];
++	char barcode[65];
++	char carrier[65];
++	char baseband[97];
++	char device[33];
++	u32 radio;
++	u32 powerup_reason;
++	char radio_str[33];
++};
++
++static bool mmi_cmdline_get_str(const char *key, char *dst, size_t dst_len)
++{
++	const char *p = saved_command_line;
++	size_t klen = strlen(key);
++
++	if (!p || !dst || !dst_len)
++		return false;
++
++	while ((p = strstr(p, key)) != NULL) {
++		if (p == saved_command_line || p[-1] == ' ' || p[-1] == '\t') {
++			const char *val = p + klen;
++			const char *end = val;
++			size_t copy_len;
++
++			while (*end && *end != ' ' && *end != '\t' && *end != '\n')
++				end++;
++			copy_len = min_t(size_t, end - val, dst_len - 1);
++			memcpy(dst, val, copy_len);
++			dst[copy_len] = '\0';
++			return true;
++		}
++		p += klen;
++	}
++	return false;
++}
++
++static bool mmi_cmdline_get_u32(const char *key, u32 *out)
++{
++	char buf[32];
++
++	if (!mmi_cmdline_get_str(key, buf, sizeof(buf)) || !buf[0])
++		return false;
++
++	return kstrtou32(buf, 0, out) == 0;
++}
++
++static void qcom_smem_populate_mmi_unit_info(struct device *dev)
++{
++	struct device_node *chosen;
++	struct qcom_mmi_unit_info tmp;
++	const char *str;
++	size_t sz = 0;
++	void *p;
++	u32 val;
++	int ret;
++
++	BUILD_BUG_ON(sizeof(tmp) > MMI_UNIT_INFO_SMEM_SIZE);
++
++	chosen = of_find_node_by_path("/chosen");
++	if (!chosen)
++		return;
++
++	/* Only populate on Motorola bootloaders exposing MMI chosen markers */
++	if (!of_property_present(chosen, "mmi,powerup_reason") &&
++	    !of_property_present(chosen, "mmi,prod_id")) {
++		of_node_put(chosen);
++		return;
++	}
++
++	p = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_ID_VENDOR0, &sz);
++	if (!IS_ERR_OR_NULL(p)) {
++		of_node_put(chosen);
++		return;
++	}
++
++	memset(&tmp, 0, sizeof(tmp));
++	tmp.version = MMI_UNIT_INFO_VER;
++
++	if (of_property_read_u32(chosen, "linux,hwrev", &val) == 0 ||
++	    mmi_cmdline_get_u32("androidboot.hwrev=", &val))
++		tmp.system_rev = val;
++
++	if (of_property_read_u32(chosen, "linux,seriallow", &val) == 0)
++		tmp.system_serial_low = val;
++	if (of_property_read_u32(chosen, "linux,serialhigh", &val) == 0)
++		tmp.system_serial_high = val;
++
++	if (of_property_read_u32(chosen, "mmi,powerup_reason", &val) == 0 ||
++	    mmi_cmdline_get_u32("androidboot.powerup_reason=", &val))
++		tmp.powerup_reason = val;
++
++	if (of_property_read_string(chosen, "mmi,machine", &str) == 0)
++		strscpy(tmp.machine, str, sizeof(tmp.machine));
++	if (of_property_read_string(chosen, "mmi,baseband", &str) == 0)
++		strscpy(tmp.baseband, str, sizeof(tmp.baseband));
++
++	mmi_cmdline_get_str("androidboot.serialno=", tmp.barcode,
++			    sizeof(tmp.barcode));
++	mmi_cmdline_get_str("androidboot.carrier=", tmp.carrier,
++			    sizeof(tmp.carrier));
++	mmi_cmdline_get_str("androidboot.device=", tmp.device,
++			    sizeof(tmp.device));
++	mmi_cmdline_get_str("androidboot.radio=", tmp.radio_str,
++			    sizeof(tmp.radio_str));
++
++	/*
++	 * Legacy numeric radio field stays 0 when radio_str is symbolic
++	 * (e.g. "APEM2"), matching Motorola mmi_unit_info.c behavior.
++	 */
++	if (tmp.radio_str[0] && kstrtou32(tmp.radio_str, 16, &val) == 0)
++		tmp.radio = val;
++
++	of_node_put(chosen);
++
++	if (!tmp.device[0] && !tmp.radio_str[0] && !tmp.barcode[0])
++		return;
++
++	ret = qcom_smem_alloc(QCOM_SMEM_HOST_ANY, SMEM_ID_VENDOR0,
++			      MMI_UNIT_INFO_SMEM_SIZE);
++	if (ret < 0 && ret != -EEXIST) {
++		dev_warn(dev, "failed to alloc MMI unit info SMEM (%d)\n", ret);
++		return;
++	}
++
++	p = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_ID_VENDOR0, &sz);
++	if (IS_ERR_OR_NULL(p) || sz < sizeof(tmp)) {
++		dev_warn(dev, "failed to get MMI unit info SMEM (%pe, %zu)\n",
++			 p, sz);
++		return;
++	}
++
++	memset(p, 0, sz);
++	memcpy(p, &tmp, sizeof(tmp));
++	wmb();
++
++	dev_info(dev,
++		 "MMI SMEM %u (%zu B): ver=%u dev=%s radio_str=%s rev=0x%x ser=%08x%08x bc=%s pu=0x%x\n",
++		 SMEM_ID_VENDOR0, sz, tmp.version, tmp.device,
++		 tmp.radio_str, tmp.system_rev, tmp.system_serial_high,
++		 tmp.system_serial_low, tmp.barcode, tmp.powerup_reason);
++}
++
+ static int qcom_smem_probe(struct platform_device *pdev)
+ {
+ 	struct smem_header *header;
+@@ -1226,6 +1379,8 @@
+ 
+ 	__smem = smem;
+ 
++	qcom_smem_populate_mmi_unit_info(&pdev->dev);
++
+ 	smem->socinfo = platform_device_register_data(&pdev->dev, "qcom-socinfo",
+ 						      PLATFORM_DEVID_NONE, NULL,
+ 						      0);

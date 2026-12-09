@@ -1,0 +1,30 @@
+From: Kali NetHunter rhodep port
+Subject: [PATCH] arm64: dts: qcom: sm6375: give the QUP UART its interconnect paths
+
+Ported from rhodep 0086-arm64-dts-qcom-sm6375-uart-interconnect-paths.patch
+for 6.12.16. Adds qup-core and qup-config interconnects to uart1.
+
+--- a/arch/arm64/boot/dts/qcom/sm6375.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm6375.dtsi
+@@ -9,6 +9,8 @@
+ #include <dt-bindings/dma/qcom-gpi.h>
+ #include <dt-bindings/firmware/qcom,scm.h>
+ #include <dt-bindings/interconnect/qcom,osm-l3.h>
++#include <dt-bindings/interconnect/qcom,rpm-icc.h>
++#include <dt-bindings/interconnect/qcom,sm6375.h>
+ #include <dt-bindings/interrupt-controller/arm-gic.h>
+ #include <dt-bindings/mailbox/qcom-ipcc.h>
+ #include <dt-bindings/power/qcom-rpmpd.h>
+@@ -1184,6 +1186,12 @@
+ 				operating-points-v2 = <&qup_opp_table>;
+ 				pinctrl-0 = <&qup_uart1_default>;
+ 				pinctrl-names = "default";
++				interconnects = <&clk_virt MASTER_QUP_CORE_0 RPM_ALWAYS_TAG
++						 &clk_virt SLAVE_QUP_CORE_0 RPM_ALWAYS_TAG>,
++						<&bimc MASTER_AMPSS_M0 RPM_ALWAYS_TAG
++						 &config_noc SLAVE_QUP_0 RPM_ALWAYS_TAG>;
++				interconnect-names = "qup-core",
++						     "qup-config";
+ 				status = "disabled";
+ 			};
+ 

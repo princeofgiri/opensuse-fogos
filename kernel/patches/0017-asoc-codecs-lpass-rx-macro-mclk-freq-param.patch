@@ -1,0 +1,88 @@
+--- a/sound/soc/codecs/lpass-rx-macro.c	2026-12-03 14:24:12.152411223 +0700
++++ b/sound/soc/codecs/lpass-rx-macro.c	2026-12-03 15:30:08.292474837 +0700
+@@ -420,6 +420,12 @@
+ #define RX_MAX_OFFSET				(0x0F8C)
+ 
+ #define MCLK_FREQ		19200000
++static unsigned int mclk_freq = 19200000;
++module_param(mclk_freq, uint, 0644);
++static unsigned int npl_freq = 19200000;
++module_param(npl_freq, uint, 0644);
++static unsigned int muxsel_val = 1;
++module_param(muxsel_val, uint, 0644);
+ 
+ #define RX_MACRO_RATES (SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 |\
+ 			SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_48000 |\
+@@ -3679,7 +3685,7 @@
+ 	}
+ 
+ 	if (rx->mclk_muxsel)
+-		writel(0x1, rx->mclk_muxsel);
++		writel(muxsel_val, rx->mclk_muxsel);
+ 
+ 	rx_macro_mclk_enable(rx, true);
+ 
+@@ -3873,8 +3879,8 @@
+ 	rx->dev = dev;
+ 
+ 	/* set MCLK and NPL rates */
+-	clk_set_rate(rx->mclk, MCLK_FREQ);
+-	clk_set_rate(rx->npl, MCLK_FREQ);
++	clk_set_rate(rx->mclk, mclk_freq);
++	clk_set_rate(rx->npl, npl_freq);
+ 
+ 	ret = clk_prepare_enable(rx->macro);
+ 	if (ret)
+--- a/sound/soc/codecs/lpass-va-macro.c	2026-12-03 15:30:08.278960456 +0700
++++ b/sound/soc/codecs/lpass-va-macro.c	2026-12-03 15:30:08.292801314 +0700
+@@ -158,6 +158,10 @@
+ 		SNDRV_PCM_FMTBIT_S24_3LE)
+ 
+ #define VA_MACRO_MCLK_FREQ 9600000
++static unsigned int va_mclk_freq = 19200000;
++module_param(va_mclk_freq, uint, 0644);
++static int va_muxsel_val = 1;
++module_param(va_muxsel_val, int, 0644);
+ #define VA_MACRO_TX_PATH_OFFSET 0x80
+ #define VA_MACRO_SWR_MIC_MUX_SEL_MASK 0xF
+ #define VA_MACRO_ADC_MUX_CFG_OFFSET 0x8
+@@ -206,6 +210,7 @@
+ 	int dec_mode[VA_MACRO_NUM_DECIMATORS];
+ 	struct regmap *regmap;
+ 	struct clk *mclk;
++	void __iomem *mclk_muxsel;
+ 	struct clk *npl;
+ 	struct clk *macro;
+ 	struct clk *dcodec;
+@@ -1350,6 +1355,9 @@
+ 			return ret;
+ 	}
+ 
++	if (va->mclk_muxsel && va_muxsel_val >= 0)
++		writel(va_muxsel_val, va->mclk_muxsel);
++
+ 	ret = va_macro_mclk_enable(va, true);
+ 	if (va->has_swr_master)
+ 		regmap_update_bits(regmap, CDC_VA_CLK_RST_CTRL_SWR_CONTROL,
+@@ -1540,6 +1548,12 @@
+ 		}
+ 	}
+ 
++	{
++		u32 muxsel_addr;
++		if (!of_property_read_u32(dev->of_node, "qcom,va-mclk-mode-muxsel", &muxsel_addr))
++			va->mclk_muxsel = devm_ioremap(dev, muxsel_addr, 4);
++	}
++
+ 	base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(base)) {
+ 		ret = PTR_ERR(base);
+@@ -1559,7 +1573,7 @@
+ 	va->has_npl_clk = data->has_npl_clk;
+ 
+ 	/* mclk rate */
+-	clk_set_rate(va->mclk, 2 * VA_MACRO_MCLK_FREQ);
++	clk_set_rate(va->mclk, va_mclk_freq);
+ 
+ 	if (va->has_npl_clk) {
+ 		va->npl = devm_clk_get(dev, "npl");

@@ -1,0 +1,2848 @@
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_ctl.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_ctl.c
+@@ -7,755 +7,722 @@
+ 
+ #include <drm/drm_managed.h>
+ 
+-#include "dpu_hwio.h"
+ #include "dpu_hw_ctl.h"
++#include "dpu_hwio.h"
+ #include "dpu_kms.h"
+ #include "dpu_trace.h"
+ 
+-#define   CTL_LAYER(lm)                 \
+-	(((lm) == LM_5) ? (0x024) : (((lm) - LM_0) * 0x004))
+-#define   CTL_LAYER_EXT(lm)             \
+-	(0x40 + (((lm) - LM_0) * 0x004))
+-#define   CTL_LAYER_EXT2(lm)             \
+-	(0x70 + (((lm) - LM_0) * 0x004))
+-#define   CTL_LAYER_EXT3(lm)             \
+-	(0xA0 + (((lm) - LM_0) * 0x004))
+-#define CTL_LAYER_EXT4(lm)             \
+-	(0xB8 + (((lm) - LM_0) * 0x004))
+-#define   CTL_TOP                       0x014
+-#define   CTL_FLUSH                     0x018
+-#define   CTL_START                     0x01C
+-#define   CTL_PREPARE                   0x0d0
+-#define   CTL_SW_RESET                  0x030
+-#define   CTL_LAYER_EXTN_OFFSET         0x40
+-#define   CTL_MERGE_3D_ACTIVE           0x0E4
+-#define   CTL_DSC_ACTIVE                0x0E8
+-#define   CTL_WB_ACTIVE                 0x0EC
+-#define   CTL_INTF_ACTIVE               0x0F4
+-#define   CTL_CDM_ACTIVE                0x0F8
+-#define   CTL_FETCH_PIPE_ACTIVE         0x0FC
+-#define   CTL_MERGE_3D_FLUSH            0x100
+-#define   CTL_DSC_FLUSH                0x104
+-#define   CTL_WB_FLUSH                  0x108
+-#define   CTL_INTF_FLUSH                0x110
+-#define   CTL_CDM_FLUSH                0x114
+-#define   CTL_PERIPH_FLUSH              0x128
+-#define   CTL_INTF_MASTER               0x134
+-#define   CTL_DSPP_n_FLUSH(n)           ((0x13C) + ((n) * 4))
+-
+-#define CTL_MIXER_BORDER_OUT            BIT(24)
+-#define CTL_FLUSH_MASK_CTL              BIT(17)
+-
+-#define DPU_REG_RESET_TIMEOUT_US        2000
+-#define  MERGE_3D_IDX   23
+-#define  DSC_IDX        22
+-#define CDM_IDX         26
+-#define  PERIPH_IDX     30
+-#define  INTF_IDX       31
+-#define WB_IDX          16
+-#define  DSPP_IDX       29  /* From DPU hw rev 7.x.x */
+-#define CTL_INVALID_BIT                 0xffff
+-#define CTL_DEFAULT_GROUP_ID		0xf
+-
+-static const u32 fetch_tbl[SSPP_MAX] = {CTL_INVALID_BIT, 16, 17, 18, 19,
+-	CTL_INVALID_BIT, CTL_INVALID_BIT, CTL_INVALID_BIT, CTL_INVALID_BIT, 0,
+-	1, 2, 3, 4, 5};
++#define CTL_LAYER(lm) (((lm) == LM_5) ? (0x024) : (((lm) - LM_0) * 0x004))
++#define CTL_LAYER_EXT(lm) (0x40 + (((lm) - LM_0) * 0x004))
++#define CTL_LAYER_EXT2(lm) (0x70 + (((lm) - LM_0) * 0x004))
++#define CTL_LAYER_EXT3(lm) (0xA0 + (((lm) - LM_0) * 0x004))
++#define CTL_LAYER_EXT4(lm) (0xB8 + (((lm) - LM_0) * 0x004))
++#define CTL_TOP 0x014
++#define CTL_FLUSH 0x018
++#define CTL_START 0x01C
++#define CTL_PREPARE 0x0d0
++#define CTL_SW_RESET 0x030
++#define CTL_LAYER_EXTN_OFFSET 0x40
++#define CTL_MERGE_3D_ACTIVE 0x0E4
++#define CTL_DSC_ACTIVE 0x0E8
++#define CTL_WB_ACTIVE 0x0EC
++#define CTL_INTF_ACTIVE 0x0F4
++#define CTL_CDM_ACTIVE 0x0F8
++#define CTL_FETCH_PIPE_ACTIVE 0x0FC
++#define CTL_MERGE_3D_FLUSH 0x100
++#define CTL_DSC_FLUSH 0x104
++#define CTL_WB_FLUSH 0x108
++#define CTL_INTF_FLUSH 0x110
++#define CTL_CDM_FLUSH 0x114
++#define CTL_PERIPH_FLUSH 0x128
++#define CTL_INTF_MASTER 0x134
++#define CTL_DSPP_n_FLUSH(n) ((0x13C) + ((n) * 4))
++
++#define CTL_MIXER_BORDER_OUT BIT(24)
++#define CTL_FLUSH_MASK_CTL BIT(17)
++
++#define DPU_REG_RESET_TIMEOUT_US 100000
++#define MERGE_3D_IDX 23
++#define DSC_IDX 22
++#define CDM_IDX 26
++#define PERIPH_IDX 30
++#define INTF_IDX 31
++#define WB_IDX 16
++#define DSPP_IDX 29 /* From DPU hw rev 7.x.x */
++#define CTL_INVALID_BIT 0xffff
++#define CTL_DEFAULT_GROUP_ID 0xf
++
++static const u32 fetch_tbl[SSPP_MAX] = {CTL_INVALID_BIT,
++                                        16,
++                                        17,
++                                        18,
++                                        19,
++                                        CTL_INVALID_BIT,
++                                        CTL_INVALID_BIT,
++                                        CTL_INVALID_BIT,
++                                        CTL_INVALID_BIT,
++                                        0,
++                                        1,
++                                        2,
++                                        3,
++                                        4,
++                                        5};
+ 
+ static int _mixer_stages(const struct dpu_lm_cfg *mixer, int count,
+-		enum dpu_lm lm)
+-{
+-	int i;
+-	int stages = -EINVAL;
++                         enum dpu_lm lm) {
++  int i;
++  int stages = -EINVAL;
+ 
+-	for (i = 0; i < count; i++) {
+-		if (lm == mixer[i].id) {
+-			stages = mixer[i].sblk->maxblendstages;
+-			break;
+-		}
+-	}
++  for (i = 0; i < count; i++) {
++    if (lm == mixer[i].id) {
++      stages = mixer[i].sblk->maxblendstages;
++      break;
++    }
++  }
+ 
+-	return stages;
++  return stages;
+ }
+ 
+-static inline u32 dpu_hw_ctl_get_flush_register(struct dpu_hw_ctl *ctx)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
++static inline u32 dpu_hw_ctl_get_flush_register(struct dpu_hw_ctl *ctx) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
+ 
+-	return DPU_REG_READ(c, CTL_FLUSH);
++  return DPU_REG_READ(c, CTL_FLUSH);
+ }
+ 
+-static inline void dpu_hw_ctl_trigger_start(struct dpu_hw_ctl *ctx)
+-{
+-	trace_dpu_hw_ctl_trigger_start(ctx->pending_flush_mask,
+-				       dpu_hw_ctl_get_flush_register(ctx));
+-	DPU_REG_WRITE(&ctx->hw, CTL_START, 0x1);
++static inline void dpu_hw_ctl_trigger_start(struct dpu_hw_ctl *ctx) {
++  trace_dpu_hw_ctl_trigger_start(ctx->pending_flush_mask,
++                                 dpu_hw_ctl_get_flush_register(ctx));
++  DPU_REG_WRITE(&ctx->hw, CTL_START, 0x1);
+ }
+ 
+-static inline bool dpu_hw_ctl_is_started(struct dpu_hw_ctl *ctx)
+-{
+-	return !!(DPU_REG_READ(&ctx->hw, CTL_START) & BIT(0));
++static inline bool dpu_hw_ctl_is_started(struct dpu_hw_ctl *ctx) {
++  return !!(DPU_REG_READ(&ctx->hw, CTL_START) & BIT(0));
+ }
+ 
+-static inline void dpu_hw_ctl_trigger_pending(struct dpu_hw_ctl *ctx)
+-{
+-	trace_dpu_hw_ctl_trigger_prepare(ctx->pending_flush_mask,
+-					 dpu_hw_ctl_get_flush_register(ctx));
+-	DPU_REG_WRITE(&ctx->hw, CTL_PREPARE, 0x1);
++static inline void dpu_hw_ctl_trigger_pending(struct dpu_hw_ctl *ctx) {
++  trace_dpu_hw_ctl_trigger_prepare(ctx->pending_flush_mask,
++                                   dpu_hw_ctl_get_flush_register(ctx));
++  DPU_REG_WRITE(&ctx->hw, CTL_PREPARE, 0x1);
+ }
+ 
+-static inline void dpu_hw_ctl_clear_pending_flush(struct dpu_hw_ctl *ctx)
+-{
+-	trace_dpu_hw_ctl_clear_pending_flush(ctx->pending_flush_mask,
+-				     dpu_hw_ctl_get_flush_register(ctx));
+-	ctx->pending_flush_mask = 0x0;
+-	ctx->pending_intf_flush_mask = 0;
+-	ctx->pending_wb_flush_mask = 0;
+-	ctx->pending_merge_3d_flush_mask = 0;
+-	ctx->pending_dsc_flush_mask = 0;
+-	ctx->pending_cdm_flush_mask = 0;
++static inline void dpu_hw_ctl_clear_pending_flush(struct dpu_hw_ctl *ctx) {
++  trace_dpu_hw_ctl_clear_pending_flush(ctx->pending_flush_mask,
++                                       dpu_hw_ctl_get_flush_register(ctx));
++  ctx->pending_flush_mask = 0x0;
++  ctx->pending_intf_flush_mask = 0;
++  ctx->pending_wb_flush_mask = 0;
++  ctx->pending_merge_3d_flush_mask = 0;
++  ctx->pending_dsc_flush_mask = 0;
++  ctx->pending_cdm_flush_mask = 0;
+ 
+-	memset(ctx->pending_dspp_flush_mask, 0,
+-		sizeof(ctx->pending_dspp_flush_mask));
++  memset(ctx->pending_dspp_flush_mask, 0, sizeof(ctx->pending_dspp_flush_mask));
+ }
+ 
+ static inline void dpu_hw_ctl_update_pending_flush(struct dpu_hw_ctl *ctx,
+-		u32 flushbits)
+-{
+-	trace_dpu_hw_ctl_update_pending_flush(flushbits,
+-					      ctx->pending_flush_mask);
+-	ctx->pending_flush_mask |= flushbits;
+-}
+-
+-static u32 dpu_hw_ctl_get_pending_flush(struct dpu_hw_ctl *ctx)
+-{
+-	return ctx->pending_flush_mask;
+-}
+-
+-static inline void dpu_hw_ctl_trigger_flush_v1(struct dpu_hw_ctl *ctx)
+-{
+-	int dspp;
+-
+-	if (ctx->pending_flush_mask & BIT(MERGE_3D_IDX))
+-		DPU_REG_WRITE(&ctx->hw, CTL_MERGE_3D_FLUSH,
+-				ctx->pending_merge_3d_flush_mask);
+-	if (ctx->pending_flush_mask & BIT(INTF_IDX))
+-		DPU_REG_WRITE(&ctx->hw, CTL_INTF_FLUSH,
+-				ctx->pending_intf_flush_mask);
+-	if (ctx->pending_flush_mask & BIT(WB_IDX))
+-		DPU_REG_WRITE(&ctx->hw, CTL_WB_FLUSH,
+-				ctx->pending_wb_flush_mask);
+-
+-	if (ctx->pending_flush_mask & BIT(DSPP_IDX))
+-		for (dspp = DSPP_0; dspp < DSPP_MAX; dspp++) {
+-			if (ctx->pending_dspp_flush_mask[dspp - DSPP_0])
+-				DPU_REG_WRITE(&ctx->hw,
+-				CTL_DSPP_n_FLUSH(dspp - DSPP_0),
+-				ctx->pending_dspp_flush_mask[dspp - DSPP_0]);
+-		}
+-
+-	if (ctx->pending_flush_mask & BIT(PERIPH_IDX))
+-		DPU_REG_WRITE(&ctx->hw, CTL_PERIPH_FLUSH,
+-			      ctx->pending_periph_flush_mask);
+-
+-	if (ctx->pending_flush_mask & BIT(DSC_IDX))
+-		DPU_REG_WRITE(&ctx->hw, CTL_DSC_FLUSH,
+-			      ctx->pending_dsc_flush_mask);
+-
+-	if (ctx->pending_flush_mask & BIT(CDM_IDX))
+-		DPU_REG_WRITE(&ctx->hw, CTL_CDM_FLUSH,
+-			      ctx->pending_cdm_flush_mask);
+-
+-	DPU_REG_WRITE(&ctx->hw, CTL_FLUSH, ctx->pending_flush_mask);
+-}
+-
+-static inline void dpu_hw_ctl_trigger_flush(struct dpu_hw_ctl *ctx)
+-{
+-	trace_dpu_hw_ctl_trigger_pending_flush(ctx->pending_flush_mask,
+-				     dpu_hw_ctl_get_flush_register(ctx));
+-	DPU_REG_WRITE(&ctx->hw, CTL_FLUSH, ctx->pending_flush_mask);
++                                                   u32 flushbits) {
++  trace_dpu_hw_ctl_update_pending_flush(flushbits, ctx->pending_flush_mask);
++  ctx->pending_flush_mask |= flushbits;
++}
++
++static u32 dpu_hw_ctl_get_pending_flush(struct dpu_hw_ctl *ctx) {
++  return ctx->pending_flush_mask;
++}
++
++static inline void dpu_hw_ctl_trigger_flush_v1(struct dpu_hw_ctl *ctx) {
++  int dspp;
++
++  if (ctx->pending_flush_mask & BIT(MERGE_3D_IDX))
++    DPU_REG_WRITE(&ctx->hw, CTL_MERGE_3D_FLUSH,
++                  ctx->pending_merge_3d_flush_mask);
++  if (ctx->pending_flush_mask & BIT(INTF_IDX))
++    DPU_REG_WRITE(&ctx->hw, CTL_INTF_FLUSH, ctx->pending_intf_flush_mask);
++  if (ctx->pending_flush_mask & BIT(WB_IDX))
++    DPU_REG_WRITE(&ctx->hw, CTL_WB_FLUSH, ctx->pending_wb_flush_mask);
++
++  if (ctx->pending_flush_mask & BIT(DSPP_IDX))
++    for (dspp = DSPP_0; dspp < DSPP_MAX; dspp++) {
++      if (ctx->pending_dspp_flush_mask[dspp - DSPP_0])
++        DPU_REG_WRITE(&ctx->hw, CTL_DSPP_n_FLUSH(dspp - DSPP_0),
++                      ctx->pending_dspp_flush_mask[dspp - DSPP_0]);
++    }
++
++  if (ctx->pending_flush_mask & BIT(PERIPH_IDX))
++    DPU_REG_WRITE(&ctx->hw, CTL_PERIPH_FLUSH, ctx->pending_periph_flush_mask);
++
++  if (ctx->pending_flush_mask & BIT(DSC_IDX))
++    DPU_REG_WRITE(&ctx->hw, CTL_DSC_FLUSH, ctx->pending_dsc_flush_mask);
++
++  if (ctx->pending_flush_mask & BIT(CDM_IDX))
++    DPU_REG_WRITE(&ctx->hw, CTL_CDM_FLUSH, ctx->pending_cdm_flush_mask);
++
++  DPU_REG_WRITE(&ctx->hw, CTL_FLUSH, ctx->pending_flush_mask);
++}
++
++static inline void dpu_hw_ctl_trigger_flush(struct dpu_hw_ctl *ctx) {
++  trace_dpu_hw_ctl_trigger_pending_flush(ctx->pending_flush_mask,
++                                         dpu_hw_ctl_get_flush_register(ctx));
++  DPU_REG_WRITE(&ctx->hw, CTL_FLUSH, ctx->pending_flush_mask);
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_sspp(struct dpu_hw_ctl *ctx,
+-	enum dpu_sspp sspp)
+-{
+-	switch (sspp) {
+-	case SSPP_VIG0:
+-		ctx->pending_flush_mask |=  BIT(0);
+-		break;
+-	case SSPP_VIG1:
+-		ctx->pending_flush_mask |= BIT(1);
+-		break;
+-	case SSPP_VIG2:
+-		ctx->pending_flush_mask |= BIT(2);
+-		break;
+-	case SSPP_VIG3:
+-		ctx->pending_flush_mask |= BIT(18);
+-		break;
+-	case SSPP_RGB0:
+-		ctx->pending_flush_mask |= BIT(3);
+-		break;
+-	case SSPP_RGB1:
+-		ctx->pending_flush_mask |= BIT(4);
+-		break;
+-	case SSPP_RGB2:
+-		ctx->pending_flush_mask |= BIT(5);
+-		break;
+-	case SSPP_RGB3:
+-		ctx->pending_flush_mask |= BIT(19);
+-		break;
+-	case SSPP_DMA0:
+-		ctx->pending_flush_mask |= BIT(11);
+-		break;
+-	case SSPP_DMA1:
+-		ctx->pending_flush_mask |= BIT(12);
+-		break;
+-	case SSPP_DMA2:
+-		ctx->pending_flush_mask |= BIT(24);
+-		break;
+-	case SSPP_DMA3:
+-		ctx->pending_flush_mask |= BIT(25);
+-		break;
+-	case SSPP_DMA4:
+-		ctx->pending_flush_mask |= BIT(13);
+-		break;
+-	case SSPP_DMA5:
+-		ctx->pending_flush_mask |= BIT(14);
+-		break;
+-	case SSPP_CURSOR0:
+-		ctx->pending_flush_mask |= BIT(22);
+-		break;
+-	case SSPP_CURSOR1:
+-		ctx->pending_flush_mask |= BIT(23);
+-		break;
+-	default:
+-		break;
+-	}
++                                                 enum dpu_sspp sspp) {
++  switch (sspp) {
++  case SSPP_VIG0:
++    ctx->pending_flush_mask |= BIT(0);
++    break;
++  case SSPP_VIG1:
++    ctx->pending_flush_mask |= BIT(1);
++    break;
++  case SSPP_VIG2:
++    ctx->pending_flush_mask |= BIT(2);
++    break;
++  case SSPP_VIG3:
++    ctx->pending_flush_mask |= BIT(18);
++    break;
++  case SSPP_RGB0:
++    ctx->pending_flush_mask |= BIT(3);
++    break;
++  case SSPP_RGB1:
++    ctx->pending_flush_mask |= BIT(4);
++    break;
++  case SSPP_RGB2:
++    ctx->pending_flush_mask |= BIT(5);
++    break;
++  case SSPP_RGB3:
++    ctx->pending_flush_mask |= BIT(19);
++    break;
++  case SSPP_DMA0:
++    ctx->pending_flush_mask |= BIT(11);
++    break;
++  case SSPP_DMA1:
++    ctx->pending_flush_mask |= BIT(12);
++    break;
++  case SSPP_DMA2:
++    ctx->pending_flush_mask |= BIT(24);
++    break;
++  case SSPP_DMA3:
++    ctx->pending_flush_mask |= BIT(25);
++    break;
++  case SSPP_DMA4:
++    ctx->pending_flush_mask |= BIT(13);
++    break;
++  case SSPP_DMA5:
++    ctx->pending_flush_mask |= BIT(14);
++    break;
++  case SSPP_CURSOR0:
++    ctx->pending_flush_mask |= BIT(22);
++    break;
++  case SSPP_CURSOR1:
++    ctx->pending_flush_mask |= BIT(23);
++    break;
++  default:
++    break;
++  }
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_mixer(struct dpu_hw_ctl *ctx,
+-	enum dpu_lm lm)
+-{
+-	switch (lm) {
+-	case LM_0:
+-		ctx->pending_flush_mask |= BIT(6);
+-		break;
+-	case LM_1:
+-		ctx->pending_flush_mask |= BIT(7);
+-		break;
+-	case LM_2:
+-		ctx->pending_flush_mask |= BIT(8);
+-		break;
+-	case LM_3:
+-		ctx->pending_flush_mask |= BIT(9);
+-		break;
+-	case LM_4:
+-		ctx->pending_flush_mask |= BIT(10);
+-		break;
+-	case LM_5:
+-		ctx->pending_flush_mask |= BIT(20);
+-		break;
+-	default:
+-		break;
+-	}
++                                                  enum dpu_lm lm) {
++  switch (lm) {
++  case LM_0:
++    ctx->pending_flush_mask |= BIT(6);
++    break;
++  case LM_1:
++    ctx->pending_flush_mask |= BIT(7);
++    break;
++  case LM_2:
++    ctx->pending_flush_mask |= BIT(8);
++    break;
++  case LM_3:
++    ctx->pending_flush_mask |= BIT(9);
++    break;
++  case LM_4:
++    ctx->pending_flush_mask |= BIT(10);
++    break;
++  case LM_5:
++    ctx->pending_flush_mask |= BIT(20);
++    break;
++  default:
++    break;
++  }
+ 
+-	ctx->pending_flush_mask |= CTL_FLUSH_MASK_CTL;
++  ctx->pending_flush_mask |= CTL_FLUSH_MASK_CTL;
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_intf(struct dpu_hw_ctl *ctx,
+-		enum dpu_intf intf)
+-{
+-	switch (intf) {
+-	case INTF_0:
+-		ctx->pending_flush_mask |= BIT(31);
+-		break;
+-	case INTF_1:
+-		ctx->pending_flush_mask |= BIT(30);
+-		break;
+-	case INTF_2:
+-		ctx->pending_flush_mask |= BIT(29);
+-		break;
+-	case INTF_3:
+-		ctx->pending_flush_mask |= BIT(28);
+-		break;
+-	default:
+-		break;
+-	}
++                                                 enum dpu_intf intf) {
++  switch (intf) {
++  case INTF_0:
++    ctx->pending_flush_mask |= BIT(31);
++    break;
++  case INTF_1:
++    ctx->pending_flush_mask |= BIT(30);
++    break;
++  case INTF_2:
++    ctx->pending_flush_mask |= BIT(29);
++    break;
++  case INTF_3:
++    ctx->pending_flush_mask |= BIT(28);
++    break;
++  default:
++    break;
++  }
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_wb(struct dpu_hw_ctl *ctx,
+-		enum dpu_wb wb)
+-{
+-	switch (wb) {
+-	case WB_0:
+-	case WB_1:
+-	case WB_2:
+-		ctx->pending_flush_mask |= BIT(WB_IDX);
+-		break;
+-	default:
+-		break;
+-	}
+-}
+-
+-static void dpu_hw_ctl_update_pending_flush_cdm(struct dpu_hw_ctl *ctx, enum dpu_cdm cdm_num)
+-{
+-	/* update pending flush only if CDM_0 is flushed */
+-	if (cdm_num == CDM_0)
+-		ctx->pending_flush_mask |= BIT(CDM_IDX);
++                                               enum dpu_wb wb) {
++  switch (wb) {
++  case WB_0:
++  case WB_1:
++  case WB_2:
++    ctx->pending_flush_mask |= BIT(WB_IDX);
++    break;
++  default:
++    break;
++  }
++}
++
++static void dpu_hw_ctl_update_pending_flush_cdm(struct dpu_hw_ctl *ctx,
++                                                enum dpu_cdm cdm_num) {
++  /* update pending flush only if CDM_0 is flushed */
++  if (cdm_num == CDM_0)
++    ctx->pending_flush_mask |= BIT(CDM_IDX);
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_wb_v1(struct dpu_hw_ctl *ctx,
+-		enum dpu_wb wb)
+-{
+-	ctx->pending_wb_flush_mask |= BIT(wb - WB_0);
+-	ctx->pending_flush_mask |= BIT(WB_IDX);
++                                                  enum dpu_wb wb) {
++  ctx->pending_wb_flush_mask |= BIT(wb - WB_0);
++  ctx->pending_flush_mask |= BIT(WB_IDX);
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_intf_v1(struct dpu_hw_ctl *ctx,
+-		enum dpu_intf intf)
+-{
+-	ctx->pending_intf_flush_mask |= BIT(intf - INTF_0);
+-	ctx->pending_flush_mask |= BIT(INTF_IDX);
++                                                    enum dpu_intf intf) {
++  ctx->pending_intf_flush_mask |= BIT(intf - INTF_0);
++  ctx->pending_flush_mask |= BIT(INTF_IDX);
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_periph_v1(struct dpu_hw_ctl *ctx,
+-						      enum dpu_intf intf)
+-{
+-	ctx->pending_periph_flush_mask |= BIT(intf - INTF_0);
+-	ctx->pending_flush_mask |= BIT(PERIPH_IDX);
++                                                      enum dpu_intf intf) {
++  ctx->pending_periph_flush_mask |= BIT(intf - INTF_0);
++  ctx->pending_flush_mask |= BIT(PERIPH_IDX);
+ }
+ 
+-static void dpu_hw_ctl_update_pending_flush_merge_3d_v1(struct dpu_hw_ctl *ctx,
+-		enum dpu_merge_3d merge_3d)
+-{
+-	ctx->pending_merge_3d_flush_mask |= BIT(merge_3d - MERGE_3D_0);
+-	ctx->pending_flush_mask |= BIT(MERGE_3D_IDX);
++static void
++dpu_hw_ctl_update_pending_flush_merge_3d_v1(struct dpu_hw_ctl *ctx,
++                                            enum dpu_merge_3d merge_3d) {
++  ctx->pending_merge_3d_flush_mask |= BIT(merge_3d - MERGE_3D_0);
++  ctx->pending_flush_mask |= BIT(MERGE_3D_IDX);
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_dsc_v1(struct dpu_hw_ctl *ctx,
+-						   enum dpu_dsc dsc_num)
+-{
+-	ctx->pending_dsc_flush_mask |= BIT(dsc_num - DSC_0);
+-	ctx->pending_flush_mask |= BIT(DSC_IDX);
++                                                   enum dpu_dsc dsc_num) {
++  ctx->pending_dsc_flush_mask |= BIT(dsc_num - DSC_0);
++  ctx->pending_flush_mask |= BIT(DSC_IDX);
+ }
+ 
+-static void dpu_hw_ctl_update_pending_flush_cdm_v1(struct dpu_hw_ctl *ctx, enum dpu_cdm cdm_num)
+-{
+-	ctx->pending_cdm_flush_mask |= BIT(cdm_num - CDM_0);
+-	ctx->pending_flush_mask |= BIT(CDM_IDX);
++static void dpu_hw_ctl_update_pending_flush_cdm_v1(struct dpu_hw_ctl *ctx,
++                                                   enum dpu_cdm cdm_num) {
++  ctx->pending_cdm_flush_mask |= BIT(cdm_num - CDM_0);
++  ctx->pending_flush_mask |= BIT(CDM_IDX);
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_dspp(struct dpu_hw_ctl *ctx,
+-	enum dpu_dspp dspp, u32 dspp_sub_blk)
+-{
+-	switch (dspp) {
+-	case DSPP_0:
+-		ctx->pending_flush_mask |= BIT(13);
+-		break;
+-	case DSPP_1:
+-		ctx->pending_flush_mask |= BIT(14);
+-		break;
+-	case DSPP_2:
+-		ctx->pending_flush_mask |= BIT(15);
+-		break;
+-	case DSPP_3:
+-		ctx->pending_flush_mask |= BIT(21);
+-		break;
+-	default:
+-		break;
+-	}
++                                                 enum dpu_dspp dspp,
++                                                 u32 dspp_sub_blk) {
++  switch (dspp) {
++  case DSPP_0:
++    ctx->pending_flush_mask |= BIT(13);
++    break;
++  case DSPP_1:
++    ctx->pending_flush_mask |= BIT(14);
++    break;
++  case DSPP_2:
++    ctx->pending_flush_mask |= BIT(15);
++    break;
++  case DSPP_3:
++    ctx->pending_flush_mask |= BIT(21);
++    break;
++  default:
++    break;
++  }
+ }
+ 
+ static void dpu_hw_ctl_update_pending_flush_dspp_sub_blocks(
+-	struct dpu_hw_ctl *ctx,	enum dpu_dspp dspp, u32 dspp_sub_blk)
+-{
+-	if (dspp >= DSPP_MAX)
+-		return;
+-
+-	switch (dspp_sub_blk) {
+-	case DPU_DSPP_PCC:
+-		ctx->pending_dspp_flush_mask[dspp - DSPP_0] |= BIT(4);
+-		break;
+-	default:
+-		return;
+-	}
+-
+-	ctx->pending_flush_mask |= BIT(DSPP_IDX);
+-}
+-
+-static u32 dpu_hw_ctl_poll_reset_status(struct dpu_hw_ctl *ctx, u32 timeout_us)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	ktime_t timeout;
+-	u32 status;
+-
+-	timeout = ktime_add_us(ktime_get(), timeout_us);
+-
+-	/*
+-	 * it takes around 30us to have mdp finish resetting its ctl path
+-	 * poll every 50us so that reset should be completed at 1st poll
+-	 */
+-	do {
+-		status = DPU_REG_READ(c, CTL_SW_RESET);
+-		status &= 0x1;
+-		if (status)
+-			usleep_range(20, 50);
+-	} while (status && ktime_compare_safe(ktime_get(), timeout) < 0);
+-
+-	return status;
+-}
+-
+-static int dpu_hw_ctl_reset_control(struct dpu_hw_ctl *ctx)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-
+-	pr_debug("issuing hw ctl reset for ctl:%d\n", ctx->idx);
+-	DPU_REG_WRITE(c, CTL_SW_RESET, 0x1);
+-	if (dpu_hw_ctl_poll_reset_status(ctx, DPU_REG_RESET_TIMEOUT_US))
+-		return -EINVAL;
+-
+-	return 0;
+-}
+-
+-static int dpu_hw_ctl_wait_reset_status(struct dpu_hw_ctl *ctx)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	u32 status;
+-
+-	status = DPU_REG_READ(c, CTL_SW_RESET);
+-	status &= 0x01;
+-	if (!status)
+-		return 0;
+-
+-	pr_debug("hw ctl reset is set for ctl:%d\n", ctx->idx);
+-	if (dpu_hw_ctl_poll_reset_status(ctx, DPU_REG_RESET_TIMEOUT_US)) {
+-		pr_err("hw recovery is not complete for ctl:%d\n", ctx->idx);
+-		return -EINVAL;
+-	}
+-
+-	return 0;
+-}
+-
+-static void dpu_hw_ctl_clear_all_blendstages(struct dpu_hw_ctl *ctx)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	int i;
+-
+-	for (i = 0; i < ctx->mixer_count; i++) {
+-		enum dpu_lm mixer_id = ctx->mixer_hw_caps[i].id;
+-
+-		DPU_REG_WRITE(c, CTL_LAYER(mixer_id), 0);
+-		DPU_REG_WRITE(c, CTL_LAYER_EXT(mixer_id), 0);
+-		DPU_REG_WRITE(c, CTL_LAYER_EXT2(mixer_id), 0);
+-		DPU_REG_WRITE(c, CTL_LAYER_EXT3(mixer_id), 0);
+-	}
++    struct dpu_hw_ctl *ctx, enum dpu_dspp dspp, u32 dspp_sub_blk) {
++  if (dspp >= DSPP_MAX)
++    return;
++
++  switch (dspp_sub_blk) {
++  case DPU_DSPP_PCC:
++    ctx->pending_dspp_flush_mask[dspp - DSPP_0] |= BIT(4);
++    break;
++  default:
++    return;
++  }
++
++  ctx->pending_flush_mask |= BIT(DSPP_IDX);
++}
++
++static u32 dpu_hw_ctl_poll_reset_status(struct dpu_hw_ctl *ctx,
++                                        u32 timeout_us) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  ktime_t timeout;
++  u32 status;
++
++  timeout = ktime_add_us(ktime_get(), timeout_us);
++
++  /*
++   * it takes around 30us to have mdp finish resetting its ctl path
++   * poll every 50us so that reset should be completed at 1st poll
++   */
++  do {
++    status = DPU_REG_READ(c, CTL_SW_RESET);
++    status &= 0x1;
++    if (status)
++      usleep_range(20, 50);
++  } while (status && ktime_compare_safe(ktime_get(), timeout) < 0);
++
++  return status;
++}
++
++static int dpu_hw_ctl_reset_control(struct dpu_hw_ctl *ctx) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++
++  pr_info("issuing hw ctl reset for ctl:%d caller=%pS\n", ctx->idx,
++          __builtin_return_address(0));
++  DPU_REG_WRITE(c, CTL_SW_RESET, 0x1);
++  if (dpu_hw_ctl_poll_reset_status(ctx, DPU_REG_RESET_TIMEOUT_US))
++    return -EINVAL;
++
++  return 0;
++}
++
++static int dpu_hw_ctl_wait_reset_status(struct dpu_hw_ctl *ctx) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  u32 status;
++
++  status = DPU_REG_READ(c, CTL_SW_RESET);
++  status &= 0x01;
++  if (!status)
++    return 0;
++
++  pr_debug("hw ctl reset is set for ctl:%d\n", ctx->idx);
++  if (dpu_hw_ctl_poll_reset_status(ctx, DPU_REG_RESET_TIMEOUT_US)) {
++    pr_warn(
++        "hw recovery poll timeout for ctl:%d (TOP=0x%08x FLUSH=0x%08x "
++        "INTF=0x%08x FETCH=0x%08x L0=0x%08x), clearing reset with override\n",
++        ctx->idx, DPU_REG_READ(c, CTL_TOP), DPU_REG_READ(c, CTL_FLUSH),
++        DPU_REG_READ(c, CTL_INTF_ACTIVE),
++        DPU_REG_READ(c, CTL_FETCH_PIPE_ACTIVE),
++        DPU_REG_READ(c, CTL_LAYER(LM_0)));
++    DPU_REG_WRITE(c, 0x060 /* CTL_SW_RESET_OVERRIDE */, 1);
++    wmb();
++    udelay(20);
++    DPU_REG_WRITE(c, 0x060 /* CTL_SW_RESET_OVERRIDE */, 0);
++    wmb();
++    DPU_REG_WRITE(c, CTL_SW_RESET, 0x0);
++    wmb();
++    pr_warn("ctl:%d post_rst=0x%x\n", ctx->idx, DPU_REG_READ(c, CTL_SW_RESET));
++    return 0;
++  }
++
++  return 0;
++}
++
++static void dpu_hw_ctl_clear_all_blendstages(struct dpu_hw_ctl *ctx) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  int i;
++
++  for (i = 0; i < ctx->mixer_count; i++) {
++    enum dpu_lm mixer_id = ctx->mixer_hw_caps[i].id;
++
++    DPU_REG_WRITE(c, CTL_LAYER(mixer_id), 0);
++    DPU_REG_WRITE(c, CTL_LAYER_EXT(mixer_id), 0);
++    DPU_REG_WRITE(c, CTL_LAYER_EXT2(mixer_id), 0);
++    DPU_REG_WRITE(c, CTL_LAYER_EXT3(mixer_id), 0);
++  }
+ 
+-	DPU_REG_WRITE(c, CTL_FETCH_PIPE_ACTIVE, 0);
++  DPU_REG_WRITE(c, CTL_FETCH_PIPE_ACTIVE, 0);
+ }
+ 
+ struct ctl_blend_config {
+-	int idx, shift, ext_shift;
++  int idx, shift, ext_shift;
+ };
+ 
+ static const struct ctl_blend_config ctl_blend_config[][2] = {
+-	[SSPP_NONE] = { { -1 }, { -1 } },
+-	[SSPP_MAX] =  { { -1 }, { -1 } },
+-	[SSPP_VIG0] = { { 0, 0,  0  }, { 3, 0 } },
+-	[SSPP_VIG1] = { { 0, 3,  2  }, { 3, 4 } },
+-	[SSPP_VIG2] = { { 0, 6,  4  }, { 3, 8 } },
+-	[SSPP_VIG3] = { { 0, 26, 6  }, { 3, 12 } },
+-	[SSPP_RGB0] = { { 0, 9,  8  }, { -1 } },
+-	[SSPP_RGB1] = { { 0, 12, 10 }, { -1 } },
+-	[SSPP_RGB2] = { { 0, 15, 12 }, { -1 } },
+-	[SSPP_RGB3] = { { 0, 29, 14 }, { -1 } },
+-	[SSPP_DMA0] = { { 0, 18, 16 }, { 2, 8 } },
+-	[SSPP_DMA1] = { { 0, 21, 18 }, { 2, 12 } },
+-	[SSPP_DMA2] = { { 2, 0      }, { 2, 16 } },
+-	[SSPP_DMA3] = { { 2, 4      }, { 2, 20 } },
+-	[SSPP_DMA4] = { { 4, 0      }, { 4, 8 } },
+-	[SSPP_DMA5] = { { 4, 4      }, { 4, 12 } },
+-	[SSPP_CURSOR0] =  { { 1, 20 }, { -1 } },
+-	[SSPP_CURSOR1] =  { { 1, 26 }, { -1 } },
++    [SSPP_NONE] = {{-1}, {-1}},          [SSPP_MAX] = {{-1}, {-1}},
++    [SSPP_VIG0] = {{0, 0, 0}, {3, 0}},   [SSPP_VIG1] = {{0, 3, 2}, {3, 4}},
++    [SSPP_VIG2] = {{0, 6, 4}, {3, 8}},   [SSPP_VIG3] = {{0, 26, 6}, {3, 12}},
++    [SSPP_RGB0] = {{0, 9, 8}, {-1}},     [SSPP_RGB1] = {{0, 12, 10}, {-1}},
++    [SSPP_RGB2] = {{0, 15, 12}, {-1}},   [SSPP_RGB3] = {{0, 29, 14}, {-1}},
++    [SSPP_DMA0] = {{0, 18, 16}, {2, 8}}, [SSPP_DMA1] = {{0, 21, 18}, {2, 12}},
++    [SSPP_DMA2] = {{2, 0}, {2, 16}},     [SSPP_DMA3] = {{2, 4}, {2, 20}},
++    [SSPP_DMA4] = {{4, 0}, {4, 8}},      [SSPP_DMA5] = {{4, 4}, {4, 12}},
++    [SSPP_CURSOR0] = {{1, 20}, {-1}},    [SSPP_CURSOR1] = {{1, 26}, {-1}},
+ };
+ 
+-static void dpu_hw_ctl_setup_blendstage(struct dpu_hw_ctl *ctx,
+-	enum dpu_lm lm, struct dpu_hw_stage_cfg *stage_cfg)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	u32 mix, ext, mix_ext;
+-	u32 mixercfg[5] = { 0 };
+-	int i, j;
+-	int stages;
+-	int pipes_per_stage;
+-
+-	stages = _mixer_stages(ctx->mixer_hw_caps, ctx->mixer_count, lm);
+-	if (stages < 0)
+-		return;
+-
+-	if (test_bit(DPU_MIXER_SOURCESPLIT,
+-		&ctx->mixer_hw_caps->features))
+-		pipes_per_stage = PIPES_PER_STAGE;
+-	else
+-		pipes_per_stage = 1;
+-
+-	mixercfg[0] = CTL_MIXER_BORDER_OUT; /* always set BORDER_OUT */
+-
+-	if (!stage_cfg)
+-		goto exit;
+-
+-	for (i = 0; i <= stages; i++) {
+-		/* overflow to ext register if 'i + 1 > 7' */
+-		mix = (i + 1) & 0x7;
+-		ext = i >= 7;
+-		mix_ext = (i + 1) & 0xf;
+-
+-		for (j = 0 ; j < pipes_per_stage; j++) {
+-			enum dpu_sspp_multirect_index rect_index =
+-				stage_cfg->multirect_index[i][j];
+-			enum dpu_sspp pipe = stage_cfg->stage[i][j];
+-			const struct ctl_blend_config *cfg =
+-				&ctl_blend_config[pipe][rect_index == DPU_SSPP_RECT_1];
+-
+-			/*
+-			 * CTL_LAYER has 3-bit field (and extra bits in EXT register),
+-			 * all EXT registers has 4-bit fields.
+-			 */
+-			if (cfg->idx == -1) {
+-				continue;
+-			} else if (cfg->idx == 0) {
+-				mixercfg[0] |= mix << cfg->shift;
+-				mixercfg[1] |= ext << cfg->ext_shift;
+-			} else {
+-				mixercfg[cfg->idx] |= mix_ext << cfg->shift;
+-			}
+-		}
+-	}
++static void dpu_hw_ctl_setup_blendstage(struct dpu_hw_ctl *ctx, enum dpu_lm lm,
++                                        struct dpu_hw_stage_cfg *stage_cfg) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  u32 mix, ext, mix_ext;
++  u32 mixercfg[5] = {0};
++  int i, j;
++  int stages;
++  int pipes_per_stage;
++
++  stages = _mixer_stages(ctx->mixer_hw_caps, ctx->mixer_count, lm);
++  if (stages < 0)
++    return;
++
++  if (test_bit(DPU_MIXER_SOURCESPLIT, &ctx->mixer_hw_caps->features))
++    pipes_per_stage = PIPES_PER_STAGE;
++  else
++    pipes_per_stage = 1;
++
++  mixercfg[0] = CTL_MIXER_BORDER_OUT; /* always set BORDER_OUT */
++
++  if (!stage_cfg)
++    goto exit;
++
++  for (i = 0; i <= stages; i++) {
++    /* overflow to ext register if 'i + 1 > 7' */
++    mix = (i + 1) & 0x7;
++    ext = i >= 7;
++    mix_ext = (i + 1) & 0xf;
++
++    for (j = 0; j < pipes_per_stage; j++) {
++      enum dpu_sspp_multirect_index rect_index =
++          stage_cfg->multirect_index[i][j];
++      enum dpu_sspp pipe = stage_cfg->stage[i][j];
++      const struct ctl_blend_config *cfg =
++          &ctl_blend_config[pipe][rect_index == DPU_SSPP_RECT_1];
++
++      /*
++       * CTL_LAYER has 3-bit field (and extra bits in EXT register),
++       * all EXT registers has 4-bit fields.
++       */
++      if (cfg->idx == -1) {
++        continue;
++      } else if (cfg->idx == 0) {
++        mixercfg[0] |= mix << cfg->shift;
++        mixercfg[1] |= ext << cfg->ext_shift;
++      } else {
++        mixercfg[cfg->idx] |= mix_ext << cfg->shift;
++      }
++    }
++  }
+ 
+ exit:
+-	DPU_REG_WRITE(c, CTL_LAYER(lm), mixercfg[0]);
+-	DPU_REG_WRITE(c, CTL_LAYER_EXT(lm), mixercfg[1]);
+-	DPU_REG_WRITE(c, CTL_LAYER_EXT2(lm), mixercfg[2]);
+-	DPU_REG_WRITE(c, CTL_LAYER_EXT3(lm), mixercfg[3]);
+-	if ((test_bit(DPU_CTL_HAS_LAYER_EXT4, &ctx->caps->features)))
+-		DPU_REG_WRITE(c, CTL_LAYER_EXT4(lm), mixercfg[4]);
++  DPU_REG_WRITE(c, CTL_LAYER(lm), mixercfg[0]);
++  DPU_REG_WRITE(c, CTL_LAYER_EXT(lm), mixercfg[1]);
++  DPU_REG_WRITE(c, CTL_LAYER_EXT2(lm), mixercfg[2]);
++  DPU_REG_WRITE(c, CTL_LAYER_EXT3(lm), mixercfg[3]);
++  if ((test_bit(DPU_CTL_HAS_LAYER_EXT4, &ctx->caps->features)))
++    DPU_REG_WRITE(c, CTL_LAYER_EXT4(lm), mixercfg[4]);
+ }
+ 
+-
+ static void dpu_hw_ctl_intf_cfg_v1(struct dpu_hw_ctl *ctx,
+-		struct dpu_hw_intf_cfg *cfg)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	u32 intf_active = 0;
+-	u32 dsc_active = 0;
+-	u32 wb_active = 0;
+-	u32 mode_sel = 0;
+-
+-	/* CTL_TOP[31:28] carries group_id to collate CTL paths
+-	 * per VM. Explicitly disable it until VM support is
+-	 * added in SW. Power on reset value is not disable.
+-	 */
+-	if ((test_bit(DPU_CTL_VM_CFG, &ctx->caps->features)))
+-		mode_sel = CTL_DEFAULT_GROUP_ID  << 28;
+-
+-	if (cfg->intf_mode_sel == DPU_CTL_MODE_SEL_CMD)
+-		mode_sel |= BIT(17);
+-
+-	intf_active = DPU_REG_READ(c, CTL_INTF_ACTIVE);
+-	wb_active = DPU_REG_READ(c, CTL_WB_ACTIVE);
+-	dsc_active = DPU_REG_READ(c, CTL_DSC_ACTIVE);
+-
+-	if (cfg->intf)
+-		intf_active |= BIT(cfg->intf - INTF_0);
+-
+-	if (cfg->wb)
+-		wb_active |= BIT(cfg->wb - WB_0);
+-
+-	if (cfg->dsc)
+-		dsc_active |= cfg->dsc;
+-
+-	DPU_REG_WRITE(c, CTL_TOP, mode_sel);
+-	DPU_REG_WRITE(c, CTL_INTF_ACTIVE, intf_active);
+-	DPU_REG_WRITE(c, CTL_WB_ACTIVE, wb_active);
+-	DPU_REG_WRITE(c, CTL_DSC_ACTIVE, dsc_active);
+-
+-	if (cfg->merge_3d)
+-		DPU_REG_WRITE(c, CTL_MERGE_3D_ACTIVE,
+-			      BIT(cfg->merge_3d - MERGE_3D_0));
++                                   struct dpu_hw_intf_cfg *cfg) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  u32 intf_active = 0;
++  u32 dsc_active = 0;
++  u32 wb_active = 0;
++  u32 mode_sel = 0;
++
++  /* CTL_TOP[31:28] carries group_id to collate CTL paths
++   * per VM. Explicitly disable it until VM support is
++   * added in SW. Power on reset value is not disable.
++   */
++  if ((test_bit(DPU_CTL_VM_CFG, &ctx->caps->features)))
++    mode_sel = CTL_DEFAULT_GROUP_ID << 28;
++
++  if (cfg->intf_mode_sel == DPU_CTL_MODE_SEL_CMD)
++    mode_sel |= BIT(17);
++
++  intf_active = DPU_REG_READ(c, CTL_INTF_ACTIVE);
++  wb_active = DPU_REG_READ(c, CTL_WB_ACTIVE);
++  dsc_active = DPU_REG_READ(c, CTL_DSC_ACTIVE);
++
++  if (cfg->intf)
++    intf_active |= BIT(cfg->intf - INTF_0);
++
++  if (cfg->wb)
++    wb_active |= BIT(cfg->wb - WB_0);
++
++  if (cfg->dsc)
++    dsc_active |= cfg->dsc;
++
++  DPU_REG_WRITE(c, CTL_TOP, mode_sel);
++  DPU_REG_WRITE(c, CTL_INTF_ACTIVE, intf_active);
++  DPU_REG_WRITE(c, CTL_WB_ACTIVE, wb_active);
++  DPU_REG_WRITE(c, CTL_DSC_ACTIVE, dsc_active);
++
++  if (cfg->merge_3d)
++    DPU_REG_WRITE(c, CTL_MERGE_3D_ACTIVE, BIT(cfg->merge_3d - MERGE_3D_0));
+ 
+-	if (cfg->cdm)
+-		DPU_REG_WRITE(c, CTL_CDM_ACTIVE, cfg->cdm);
++  if (cfg->cdm)
++    DPU_REG_WRITE(c, CTL_CDM_ACTIVE, cfg->cdm);
+ }
+ 
+ static void dpu_hw_ctl_intf_cfg(struct dpu_hw_ctl *ctx,
+-		struct dpu_hw_intf_cfg *cfg)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	u32 intf_cfg = 0;
+-
+-	intf_cfg |= (cfg->intf & 0xF) << 4;
+-
+-	if (cfg->mode_3d) {
+-		intf_cfg |= BIT(19);
+-		intf_cfg |= (cfg->mode_3d - 0x1) << 20;
+-	}
+-
+-	if (cfg->wb)
+-		intf_cfg |= (cfg->wb & 0x3) + 2;
+-
+-	switch (cfg->intf_mode_sel) {
+-	case DPU_CTL_MODE_SEL_VID:
+-		intf_cfg &= ~BIT(17);
+-		intf_cfg &= ~(0x3 << 15);
+-		break;
+-	case DPU_CTL_MODE_SEL_CMD:
+-		intf_cfg |= BIT(17);
+-		intf_cfg |= ((cfg->stream_sel & 0x3) << 15);
+-		break;
+-	default:
+-		pr_err("unknown interface type %d\n", cfg->intf_mode_sel);
+-		return;
+-	}
++                                struct dpu_hw_intf_cfg *cfg) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  u32 intf_cfg = 0;
++
++  intf_cfg |= (cfg->intf & 0xF) << 4;
++
++  if (cfg->mode_3d) {
++    intf_cfg |= BIT(19);
++    intf_cfg |= (cfg->mode_3d - 0x1) << 20;
++  }
++
++  if (cfg->wb)
++    intf_cfg |= (cfg->wb & 0x3) + 2;
++
++  switch (cfg->intf_mode_sel) {
++  case DPU_CTL_MODE_SEL_VID:
++    intf_cfg &= ~BIT(17);
++    intf_cfg &= ~(0x3 << 15);
++    break;
++  case DPU_CTL_MODE_SEL_CMD:
++    intf_cfg |= BIT(17);
++    intf_cfg |= ((cfg->stream_sel & 0x3) << 15);
++    break;
++  default:
++    pr_err("unknown interface type %d\n", cfg->intf_mode_sel);
++    return;
++  }
+ 
+-	DPU_REG_WRITE(c, CTL_TOP, intf_cfg);
++  DPU_REG_WRITE(c, CTL_TOP, intf_cfg);
+ }
+ 
+ static void dpu_hw_ctl_reset_intf_cfg_v1(struct dpu_hw_ctl *ctx,
+-		struct dpu_hw_intf_cfg *cfg)
+-{
+-	struct dpu_hw_blk_reg_map *c = &ctx->hw;
+-	u32 intf_active = 0;
+-	u32 wb_active = 0;
+-	u32 merge3d_active = 0;
+-	u32 dsc_active;
+-	u32 cdm_active;
+-
+-	/*
+-	 * This API resets each portion of the CTL path namely,
+-	 * clearing the sspps staged on the lm, merge_3d block,
+-	 * interfaces , writeback etc to ensure clean teardown of the pipeline.
+-	 * This will be used for writeback to begin with to have a
+-	 * proper teardown of the writeback session but upon further
+-	 * validation, this can be extended to all interfaces.
+-	 */
+-	if (cfg->merge_3d) {
+-		merge3d_active = DPU_REG_READ(c, CTL_MERGE_3D_ACTIVE);
+-		merge3d_active &= ~BIT(cfg->merge_3d - MERGE_3D_0);
+-		DPU_REG_WRITE(c, CTL_MERGE_3D_ACTIVE,
+-				merge3d_active);
+-	}
+-
+-	dpu_hw_ctl_clear_all_blendstages(ctx);
+-
+-	if (cfg->intf) {
+-		intf_active = DPU_REG_READ(c, CTL_INTF_ACTIVE);
+-		intf_active &= ~BIT(cfg->intf - INTF_0);
+-		DPU_REG_WRITE(c, CTL_INTF_ACTIVE, intf_active);
+-	}
+-
+-	if (cfg->wb) {
+-		wb_active = DPU_REG_READ(c, CTL_WB_ACTIVE);
+-		wb_active &= ~BIT(cfg->wb - WB_0);
+-		DPU_REG_WRITE(c, CTL_WB_ACTIVE, wb_active);
+-	}
+-
+-	if (cfg->dsc) {
+-		dsc_active = DPU_REG_READ(c, CTL_DSC_ACTIVE);
+-		dsc_active &= ~cfg->dsc;
+-		DPU_REG_WRITE(c, CTL_DSC_ACTIVE, dsc_active);
+-	}
+-
+-	if (cfg->cdm) {
+-		cdm_active = DPU_REG_READ(c, CTL_CDM_ACTIVE);
+-		cdm_active &= ~cfg->cdm;
+-		DPU_REG_WRITE(c, CTL_CDM_ACTIVE, cdm_active);
+-	}
++                                         struct dpu_hw_intf_cfg *cfg) {
++  struct dpu_hw_blk_reg_map *c = &ctx->hw;
++  u32 intf_active = 0;
++  u32 wb_active = 0;
++  u32 merge3d_active = 0;
++  u32 dsc_active;
++  u32 cdm_active;
++
++  /*
++   * This API resets each portion of the CTL path namely,
++   * clearing the sspps staged on the lm, merge_3d block,
++   * interfaces , writeback etc to ensure clean teardown of the pipeline.
++   * This will be used for writeback to begin with to have a
++   * proper teardown of the writeback session but upon further
++   * validation, this can be extended to all interfaces.
++   */
++  if (cfg->merge_3d) {
++    merge3d_active = DPU_REG_READ(c, CTL_MERGE_3D_ACTIVE);
++    merge3d_active &= ~BIT(cfg->merge_3d - MERGE_3D_0);
++    DPU_REG_WRITE(c, CTL_MERGE_3D_ACTIVE, merge3d_active);
++  }
++
++  dpu_hw_ctl_clear_all_blendstages(ctx);
++
++  if (cfg->intf) {
++    intf_active = DPU_REG_READ(c, CTL_INTF_ACTIVE);
++    intf_active &= ~BIT(cfg->intf - INTF_0);
++    DPU_REG_WRITE(c, CTL_INTF_ACTIVE, intf_active);
++  }
++
++  if (cfg->wb) {
++    wb_active = DPU_REG_READ(c, CTL_WB_ACTIVE);
++    wb_active &= ~BIT(cfg->wb - WB_0);
++    DPU_REG_WRITE(c, CTL_WB_ACTIVE, wb_active);
++  }
++
++  if (cfg->dsc) {
++    dsc_active = DPU_REG_READ(c, CTL_DSC_ACTIVE);
++    dsc_active &= ~cfg->dsc;
++    DPU_REG_WRITE(c, CTL_DSC_ACTIVE, dsc_active);
++  }
++
++  if (cfg->cdm) {
++    cdm_active = DPU_REG_READ(c, CTL_CDM_ACTIVE);
++    cdm_active &= ~cfg->cdm;
++    DPU_REG_WRITE(c, CTL_CDM_ACTIVE, cdm_active);
++  }
+ }
+ 
+ static void dpu_hw_ctl_set_fetch_pipe_active(struct dpu_hw_ctl *ctx,
+-	unsigned long *fetch_active)
+-{
+-	int i;
+-	u32 val = 0;
+-
+-	if (fetch_active) {
+-		for (i = 0; i < SSPP_MAX; i++) {
+-			if (test_bit(i, fetch_active) &&
+-				fetch_tbl[i] != CTL_INVALID_BIT)
+-				val |= BIT(fetch_tbl[i]);
+-		}
+-	}
+-
+-	DPU_REG_WRITE(&ctx->hw, CTL_FETCH_PIPE_ACTIVE, val);
+-}
+-
+-static void _setup_ctl_ops(struct dpu_hw_ctl_ops *ops,
+-		unsigned long cap)
+-{
+-	if (cap & BIT(DPU_CTL_ACTIVE_CFG)) {
+-		ops->trigger_flush = dpu_hw_ctl_trigger_flush_v1;
+-		ops->setup_intf_cfg = dpu_hw_ctl_intf_cfg_v1;
+-		ops->reset_intf_cfg = dpu_hw_ctl_reset_intf_cfg_v1;
+-		ops->update_pending_flush_intf =
+-			dpu_hw_ctl_update_pending_flush_intf_v1;
+-
+-		ops->update_pending_flush_periph =
+-			dpu_hw_ctl_update_pending_flush_periph_v1;
+-
+-		ops->update_pending_flush_merge_3d =
+-			dpu_hw_ctl_update_pending_flush_merge_3d_v1;
+-		ops->update_pending_flush_wb = dpu_hw_ctl_update_pending_flush_wb_v1;
+-		ops->update_pending_flush_dsc =
+-			dpu_hw_ctl_update_pending_flush_dsc_v1;
+-		ops->update_pending_flush_cdm = dpu_hw_ctl_update_pending_flush_cdm_v1;
+-	} else {
+-		ops->trigger_flush = dpu_hw_ctl_trigger_flush;
+-		ops->setup_intf_cfg = dpu_hw_ctl_intf_cfg;
+-		ops->update_pending_flush_intf =
+-			dpu_hw_ctl_update_pending_flush_intf;
+-		ops->update_pending_flush_wb = dpu_hw_ctl_update_pending_flush_wb;
+-		ops->update_pending_flush_cdm = dpu_hw_ctl_update_pending_flush_cdm;
+-	}
+-	ops->clear_pending_flush = dpu_hw_ctl_clear_pending_flush;
+-	ops->update_pending_flush = dpu_hw_ctl_update_pending_flush;
+-	ops->get_pending_flush = dpu_hw_ctl_get_pending_flush;
+-	ops->get_flush_register = dpu_hw_ctl_get_flush_register;
+-	ops->trigger_start = dpu_hw_ctl_trigger_start;
+-	ops->is_started = dpu_hw_ctl_is_started;
+-	ops->trigger_pending = dpu_hw_ctl_trigger_pending;
+-	ops->reset = dpu_hw_ctl_reset_control;
+-	ops->wait_reset_status = dpu_hw_ctl_wait_reset_status;
+-	ops->clear_all_blendstages = dpu_hw_ctl_clear_all_blendstages;
+-	ops->setup_blendstage = dpu_hw_ctl_setup_blendstage;
+-	ops->update_pending_flush_sspp = dpu_hw_ctl_update_pending_flush_sspp;
+-	ops->update_pending_flush_mixer = dpu_hw_ctl_update_pending_flush_mixer;
+-	if (cap & BIT(DPU_CTL_DSPP_SUB_BLOCK_FLUSH))
+-		ops->update_pending_flush_dspp = dpu_hw_ctl_update_pending_flush_dspp_sub_blocks;
+-	else
+-		ops->update_pending_flush_dspp = dpu_hw_ctl_update_pending_flush_dspp;
++                                             unsigned long *fetch_active) {
++  int i;
++  u32 val = 0;
++
++  if (fetch_active) {
++    for (i = 0; i < SSPP_MAX; i++) {
++      if (test_bit(i, fetch_active) && fetch_tbl[i] != CTL_INVALID_BIT)
++        val |= BIT(fetch_tbl[i]);
++    }
++  }
++
++  DPU_REG_WRITE(&ctx->hw, CTL_FETCH_PIPE_ACTIVE, val);
++}
++
++static void _setup_ctl_ops(struct dpu_hw_ctl_ops *ops, unsigned long cap) {
++  if (cap & BIT(DPU_CTL_ACTIVE_CFG)) {
++    ops->trigger_flush = dpu_hw_ctl_trigger_flush_v1;
++    ops->setup_intf_cfg = dpu_hw_ctl_intf_cfg_v1;
++    ops->reset_intf_cfg = dpu_hw_ctl_reset_intf_cfg_v1;
++    ops->update_pending_flush_intf = dpu_hw_ctl_update_pending_flush_intf_v1;
++
++    ops->update_pending_flush_periph =
++        dpu_hw_ctl_update_pending_flush_periph_v1;
++
++    ops->update_pending_flush_merge_3d =
++        dpu_hw_ctl_update_pending_flush_merge_3d_v1;
++    ops->update_pending_flush_wb = dpu_hw_ctl_update_pending_flush_wb_v1;
++    ops->update_pending_flush_dsc = dpu_hw_ctl_update_pending_flush_dsc_v1;
++    ops->update_pending_flush_cdm = dpu_hw_ctl_update_pending_flush_cdm_v1;
++  } else {
++    ops->trigger_flush = dpu_hw_ctl_trigger_flush;
++    ops->setup_intf_cfg = dpu_hw_ctl_intf_cfg;
++    ops->update_pending_flush_intf = dpu_hw_ctl_update_pending_flush_intf;
++    ops->update_pending_flush_wb = dpu_hw_ctl_update_pending_flush_wb;
++    ops->update_pending_flush_cdm = dpu_hw_ctl_update_pending_flush_cdm;
++  }
++  ops->clear_pending_flush = dpu_hw_ctl_clear_pending_flush;
++  ops->update_pending_flush = dpu_hw_ctl_update_pending_flush;
++  ops->get_pending_flush = dpu_hw_ctl_get_pending_flush;
++  ops->get_flush_register = dpu_hw_ctl_get_flush_register;
++  ops->trigger_start = dpu_hw_ctl_trigger_start;
++  ops->is_started = dpu_hw_ctl_is_started;
++  ops->trigger_pending = dpu_hw_ctl_trigger_pending;
++  ops->reset = dpu_hw_ctl_reset_control;
++  ops->wait_reset_status = dpu_hw_ctl_wait_reset_status;
++  ops->clear_all_blendstages = dpu_hw_ctl_clear_all_blendstages;
++  ops->setup_blendstage = dpu_hw_ctl_setup_blendstage;
++  ops->update_pending_flush_sspp = dpu_hw_ctl_update_pending_flush_sspp;
++  ops->update_pending_flush_mixer = dpu_hw_ctl_update_pending_flush_mixer;
++  if (cap & BIT(DPU_CTL_DSPP_SUB_BLOCK_FLUSH))
++    ops->update_pending_flush_dspp =
++        dpu_hw_ctl_update_pending_flush_dspp_sub_blocks;
++  else
++    ops->update_pending_flush_dspp = dpu_hw_ctl_update_pending_flush_dspp;
+ 
+-	if (cap & BIT(DPU_CTL_FETCH_ACTIVE))
+-		ops->set_active_pipes = dpu_hw_ctl_set_fetch_pipe_active;
++  if (cap & BIT(DPU_CTL_FETCH_ACTIVE))
++    ops->set_active_pipes = dpu_hw_ctl_set_fetch_pipe_active;
+ };
+ 
+ struct dpu_hw_ctl *dpu_hw_ctl_init(struct drm_device *dev,
+-				   const struct dpu_ctl_cfg *cfg,
+-				   void __iomem *addr,
+-				   u32 mixer_count,
+-				   const struct dpu_lm_cfg *mixer)
+-{
+-	struct dpu_hw_ctl *c;
+-
+-	c = drmm_kzalloc(dev, sizeof(*c), GFP_KERNEL);
+-	if (!c)
+-		return ERR_PTR(-ENOMEM);
+-
+-	c->hw.blk_addr = addr + cfg->base;
+-	c->hw.log_mask = DPU_DBG_MASK_CTL;
+-
+-	c->caps = cfg;
+-	_setup_ctl_ops(&c->ops, c->caps->features);
+-	c->idx = cfg->id;
+-	c->mixer_count = mixer_count;
+-	c->mixer_hw_caps = mixer;
++                                   const struct dpu_ctl_cfg *cfg,
++                                   void __iomem *addr, u32 mixer_count,
++                                   const struct dpu_lm_cfg *mixer) {
++  struct dpu_hw_ctl *c;
++
++  c = drmm_kzalloc(dev, sizeof(*c), GFP_KERNEL);
++  if (!c)
++    return ERR_PTR(-ENOMEM);
++
++  c->hw.blk_addr = addr + cfg->base;
++  c->hw.log_mask = DPU_DBG_MASK_CTL;
++
++  c->caps = cfg;
++  _setup_ctl_ops(&c->ops, c->caps->features);
++  c->idx = cfg->id;
++  c->mixer_count = mixer_count;
++  c->mixer_hw_caps = mixer;
+ 
+-	return c;
++  return c;
+ }
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
+@@ -2,155 +2,143 @@
+ /* Copyright (c) 2015-2018, 2020-2021 The Linux Foundation. All rights reserved.
+  */
+ 
+-#define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
++#define pr_fmt(fmt) "[drm:%s:%d] " fmt, __func__, __LINE__
++#include "disp/msm_disp_snapshot.h"
++#include "dpu_core_irq.h"
+ #include "dpu_encoder_phys.h"
++#include "dpu_formats.h"
+ #include "dpu_hw_interrupts.h"
+ #include "dpu_hw_merge3d.h"
+-#include "dpu_core_irq.h"
+-#include "dpu_formats.h"
+ #include "dpu_trace.h"
+-#include "disp/msm_disp_snapshot.h"
+ 
+ #include <drm/display/drm_dsc_helper.h>
+ #include <drm/drm_managed.h>
+ 
+-#define DPU_DEBUG_VIDENC(e, fmt, ...) DPU_DEBUG("enc%d intf%d " fmt, \
+-		(e) && (e)->parent ? \
+-		(e)->parent->base.id : -1, \
+-		(e) && (e)->hw_intf ? \
+-		(e)->hw_intf->idx - INTF_0 : -1, ##__VA_ARGS__)
+-
+-#define DPU_ERROR_VIDENC(e, fmt, ...) DPU_ERROR("enc%d intf%d " fmt, \
+-		(e) && (e)->parent ? \
+-		(e)->parent->base.id : -1, \
+-		(e) && (e)->hw_intf ? \
+-		(e)->hw_intf->idx - INTF_0 : -1, ##__VA_ARGS__)
+-
+-#define to_dpu_encoder_phys_vid(x) \
+-	container_of(x, struct dpu_encoder_phys_vid, base)
+-
+-static bool dpu_encoder_phys_vid_is_master(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	bool ret = false;
+-
+-	if (phys_enc->split_role != ENC_ROLE_SLAVE)
+-		ret = true;
+-
+-	return ret;
+-}
+-
+-static void drm_mode_to_intf_timing_params(
+-		const struct dpu_encoder_phys *phys_enc,
+-		const struct drm_display_mode *mode,
+-		struct dpu_hw_intf_timing_params *timing)
+-{
+-	memset(timing, 0, sizeof(*timing));
+-
+-	if ((mode->htotal < mode->hsync_end)
+-			|| (mode->hsync_start < mode->hdisplay)
+-			|| (mode->vtotal < mode->vsync_end)
+-			|| (mode->vsync_start < mode->vdisplay)
+-			|| (mode->hsync_end < mode->hsync_start)
+-			|| (mode->vsync_end < mode->vsync_start)) {
+-		DPU_ERROR(
+-		    "invalid params - hstart:%d,hend:%d,htot:%d,hdisplay:%d\n",
+-				mode->hsync_start, mode->hsync_end,
+-				mode->htotal, mode->hdisplay);
+-		DPU_ERROR("vstart:%d,vend:%d,vtot:%d,vdisplay:%d\n",
+-				mode->vsync_start, mode->vsync_end,
+-				mode->vtotal, mode->vdisplay);
+-		return;
+-	}
+-
+-	/*
+-	 * https://www.kernel.org/doc/htmldocs/drm/ch02s05.html
+-	 *  Active Region      Front Porch   Sync   Back Porch
+-	 * <-----------------><------------><-----><----------->
+-	 * <- [hv]display --->
+-	 * <--------- [hv]sync_start ------>
+-	 * <----------------- [hv]sync_end ------->
+-	 * <---------------------------- [hv]total ------------->
+-	 */
+-	timing->width = mode->hdisplay;	/* active width */
+-	timing->height = mode->vdisplay;	/* active height */
+-	timing->xres = timing->width;
+-	timing->yres = timing->height;
+-	timing->h_back_porch = mode->htotal - mode->hsync_end;
+-	timing->h_front_porch = mode->hsync_start - mode->hdisplay;
+-	timing->v_back_porch = mode->vtotal - mode->vsync_end;
+-	timing->v_front_porch = mode->vsync_start - mode->vdisplay;
+-	timing->hsync_pulse_width = mode->hsync_end - mode->hsync_start;
+-	timing->vsync_pulse_width = mode->vsync_end - mode->vsync_start;
+-	timing->hsync_polarity = (mode->flags & DRM_MODE_FLAG_NHSYNC) ? 1 : 0;
+-	timing->vsync_polarity = (mode->flags & DRM_MODE_FLAG_NVSYNC) ? 1 : 0;
+-	timing->border_clr = 0;
+-	timing->underflow_clr = 0xff;
+-	timing->hsync_skew = mode->hskew;
+-
+-	/* DSI controller cannot handle active-low sync signals. */
+-	if (phys_enc->hw_intf->cap->type == INTF_DSI) {
+-		timing->hsync_polarity = 0;
+-		timing->vsync_polarity = 0;
+-	}
+-
+-	/* for DP/EDP, Shift timings to align it to bottom right */
+-	if (phys_enc->hw_intf->cap->type == INTF_DP) {
+-		timing->h_back_porch += timing->h_front_porch;
+-		timing->h_front_porch = 0;
+-		timing->v_back_porch += timing->v_front_porch;
+-		timing->v_front_porch = 0;
+-	}
+-
+-	timing->wide_bus_en = dpu_encoder_is_widebus_enabled(phys_enc->parent);
+-	timing->compression_en = dpu_encoder_is_dsc_enabled(phys_enc->parent);
+-
+-	/*
+-	 * for DP, divide the horizonal parameters by 2 when
+-	 * widebus is enabled
+-	 */
+-	if (phys_enc->hw_intf->cap->type == INTF_DP && timing->wide_bus_en) {
+-		timing->width = timing->width >> 1;
+-		timing->xres = timing->xres >> 1;
+-		timing->h_back_porch = timing->h_back_porch >> 1;
+-		timing->h_front_porch = timing->h_front_porch >> 1;
+-		timing->hsync_pulse_width = timing->hsync_pulse_width >> 1;
+-	}
+-
+-	/*
+-	 * for DSI, if compression is enabled, then divide the horizonal active
+-	 * timing parameters by compression ratio. bits of 3 components(R/G/B)
+-	 * is compressed into bits of 1 pixel.
+-	 */
+-	if (phys_enc->hw_intf->cap->type != INTF_DP && timing->compression_en) {
+-		struct drm_dsc_config *dsc =
+-		       dpu_encoder_get_dsc_config(phys_enc->parent);
+-		/*
+-		 * TODO: replace drm_dsc_get_bpp_int with logic to handle
+-		 * fractional part if there is fraction
+-		 */
+-		timing->width = timing->width * drm_dsc_get_bpp_int(dsc) /
+-				(dsc->bits_per_component * 3);
+-		timing->xres = timing->width;
+-	}
+-}
+-
+-static u32 get_horizontal_total(const struct dpu_hw_intf_timing_params *timing)
+-{
+-	u32 active = timing->xres;
+-	u32 inactive =
+-	    timing->h_back_porch + timing->h_front_porch +
+-	    timing->hsync_pulse_width;
+-	return active + inactive;
+-}
+-
+-static u32 get_vertical_total(const struct dpu_hw_intf_timing_params *timing)
+-{
+-	u32 active = timing->yres;
+-	u32 inactive =
+-	    timing->v_back_porch + timing->v_front_porch +
+-	    timing->vsync_pulse_width;
+-	return active + inactive;
++#define DPU_DEBUG_VIDENC(e, fmt, ...)                                          \
++  DPU_DEBUG(                                                                   \
++      "enc%d intf%d " fmt, (e) && (e)->parent ? (e)->parent->base.id : -1,     \
++      (e) && (e)->hw_intf ? (e)->hw_intf->idx - INTF_0 : -1, ##__VA_ARGS__)
++
++#define DPU_ERROR_VIDENC(e, fmt, ...)                                          \
++  DPU_ERROR(                                                                   \
++      "enc%d intf%d " fmt, (e) && (e)->parent ? (e)->parent->base.id : -1,     \
++      (e) && (e)->hw_intf ? (e)->hw_intf->idx - INTF_0 : -1, ##__VA_ARGS__)
++
++#define to_dpu_encoder_phys_vid(x)                                             \
++  container_of(x, struct dpu_encoder_phys_vid, base)
++
++static bool dpu_encoder_phys_vid_is_master(struct dpu_encoder_phys *phys_enc) {
++  bool ret = false;
++
++  if (phys_enc->split_role != ENC_ROLE_SLAVE)
++    ret = true;
++
++  return ret;
++}
++
++static void
++drm_mode_to_intf_timing_params(const struct dpu_encoder_phys *phys_enc,
++                               const struct drm_display_mode *mode,
++                               struct dpu_hw_intf_timing_params *timing) {
++  memset(timing, 0, sizeof(*timing));
++
++  if ((mode->htotal < mode->hsync_end) ||
++      (mode->hsync_start < mode->hdisplay) ||
++      (mode->vtotal < mode->vsync_end) ||
++      (mode->vsync_start < mode->vdisplay) ||
++      (mode->hsync_end < mode->hsync_start) ||
++      (mode->vsync_end < mode->vsync_start)) {
++    DPU_ERROR("invalid params - hstart:%d,hend:%d,htot:%d,hdisplay:%d\n",
++              mode->hsync_start, mode->hsync_end, mode->htotal, mode->hdisplay);
++    DPU_ERROR("vstart:%d,vend:%d,vtot:%d,vdisplay:%d\n", mode->vsync_start,
++              mode->vsync_end, mode->vtotal, mode->vdisplay);
++    return;
++  }
++
++  /*
++   * https://www.kernel.org/doc/htmldocs/drm/ch02s05.html
++   *  Active Region      Front Porch   Sync   Back Porch
++   * <-----------------><------------><-----><----------->
++   * <- [hv]display --->
++   * <--------- [hv]sync_start ------>
++   * <----------------- [hv]sync_end ------->
++   * <---------------------------- [hv]total ------------->
++   */
++  timing->width = mode->hdisplay;  /* active width */
++  timing->height = mode->vdisplay; /* active height */
++  timing->xres = timing->width;
++  timing->yres = timing->height;
++  timing->h_back_porch = mode->htotal - mode->hsync_end;
++  timing->h_front_porch = mode->hsync_start - mode->hdisplay;
++  timing->v_back_porch = mode->vtotal - mode->vsync_end;
++  timing->v_front_porch = mode->vsync_start - mode->vdisplay;
++  timing->hsync_pulse_width = mode->hsync_end - mode->hsync_start;
++  timing->vsync_pulse_width = mode->vsync_end - mode->vsync_start;
++  timing->hsync_polarity = (mode->flags & DRM_MODE_FLAG_NHSYNC) ? 1 : 0;
++  timing->vsync_polarity = (mode->flags & DRM_MODE_FLAG_NVSYNC) ? 1 : 0;
++  timing->border_clr = 0;
++  timing->underflow_clr = 0xff;
++  timing->hsync_skew = mode->hskew;
++
++  /* DSI controller cannot handle active-low sync signals. */
++  if (phys_enc->hw_intf->cap->type == INTF_DSI) {
++    timing->hsync_polarity = 0;
++    timing->vsync_polarity = 0;
++  }
++
++  /* for DP/EDP, Shift timings to align it to bottom right */
++  if (phys_enc->hw_intf->cap->type == INTF_DP) {
++    timing->h_back_porch += timing->h_front_porch;
++    timing->h_front_porch = 0;
++    timing->v_back_porch += timing->v_front_porch;
++    timing->v_front_porch = 0;
++  }
++
++  timing->wide_bus_en = dpu_encoder_is_widebus_enabled(phys_enc->parent);
++  timing->compression_en = dpu_encoder_is_dsc_enabled(phys_enc->parent);
++
++  /*
++   * for DP, divide the horizonal parameters by 2 when
++   * widebus is enabled
++   */
++  if (phys_enc->hw_intf->cap->type == INTF_DP && timing->wide_bus_en) {
++    timing->width = timing->width >> 1;
++    timing->xres = timing->xres >> 1;
++    timing->h_back_porch = timing->h_back_porch >> 1;
++    timing->h_front_porch = timing->h_front_porch >> 1;
++    timing->hsync_pulse_width = timing->hsync_pulse_width >> 1;
++  }
++
++  /*
++   * for DSI, if compression is enabled, then divide the horizonal active
++   * timing parameters by compression ratio. bits of 3 components(R/G/B)
++   * is compressed into bits of 1 pixel.
++   */
++  if (phys_enc->hw_intf->cap->type != INTF_DP && timing->compression_en) {
++    struct drm_dsc_config *dsc = dpu_encoder_get_dsc_config(phys_enc->parent);
++    /*
++     * TODO: replace drm_dsc_get_bpp_int with logic to handle
++     * fractional part if there is fraction
++     */
++    timing->width = timing->width * drm_dsc_get_bpp_int(dsc) /
++                    (dsc->bits_per_component * 3);
++    timing->xres = timing->width;
++  }
++}
++
++static u32
++get_horizontal_total(const struct dpu_hw_intf_timing_params *timing) {
++  u32 active = timing->xres;
++  u32 inactive =
++      timing->h_back_porch + timing->h_front_porch + timing->hsync_pulse_width;
++  return active + inactive;
++}
++
++static u32 get_vertical_total(const struct dpu_hw_intf_timing_params *timing) {
++  u32 active = timing->yres;
++  u32 inactive =
++      timing->v_back_porch + timing->v_front_porch + timing->vsync_pulse_width;
++  return active + inactive;
+ }
+ 
+ /*
+@@ -168,42 +156,36 @@
+  * lines based on the chip worst case latencies.
+  */
+ static u32 programmable_fetch_get_num_lines(
+-		struct dpu_encoder_phys *phys_enc,
+-		const struct dpu_hw_intf_timing_params *timing)
+-{
+-	u32 worst_case_needed_lines =
+-	    phys_enc->hw_intf->cap->prog_fetch_lines_worst_case;
+-	u32 start_of_frame_lines =
+-	    timing->v_back_porch + timing->vsync_pulse_width;
+-	u32 needed_vfp_lines = worst_case_needed_lines - start_of_frame_lines;
+-	u32 actual_vfp_lines = 0;
+-
+-	/* Fetch must be outside active lines, otherwise undefined. */
+-	if (start_of_frame_lines >= worst_case_needed_lines) {
+-		DPU_DEBUG_VIDENC(phys_enc,
+-				"prog fetch is not needed, large vbp+vsw\n");
+-		actual_vfp_lines = 0;
+-	} else if (timing->v_front_porch < needed_vfp_lines) {
+-		/* Warn fetch needed, but not enough porch in panel config */
+-		pr_warn_once
+-			("low vbp+vfp may lead to perf issues in some cases\n");
+-		DPU_DEBUG_VIDENC(phys_enc,
+-				"less vfp than fetch req, using entire vfp\n");
+-		actual_vfp_lines = timing->v_front_porch;
+-	} else {
+-		DPU_DEBUG_VIDENC(phys_enc, "room in vfp for needed prefetch\n");
+-		actual_vfp_lines = needed_vfp_lines;
+-	}
+-
+-	DPU_DEBUG_VIDENC(phys_enc,
+-		"v_front_porch %u v_back_porch %u vsync_pulse_width %u\n",
+-		timing->v_front_porch, timing->v_back_porch,
+-		timing->vsync_pulse_width);
+-	DPU_DEBUG_VIDENC(phys_enc,
+-		"wc_lines %u needed_vfp_lines %u actual_vfp_lines %u\n",
+-		worst_case_needed_lines, needed_vfp_lines, actual_vfp_lines);
++    struct dpu_encoder_phys *phys_enc,
++    const struct dpu_hw_intf_timing_params *timing) {
++  u32 worst_case_needed_lines =
++      phys_enc->hw_intf->cap->prog_fetch_lines_worst_case;
++  u32 start_of_frame_lines = timing->v_back_porch + timing->vsync_pulse_width;
++  u32 needed_vfp_lines = worst_case_needed_lines - start_of_frame_lines;
++  u32 actual_vfp_lines = 0;
++
++  /* Fetch must be outside active lines, otherwise undefined. */
++  if (start_of_frame_lines >= worst_case_needed_lines) {
++    DPU_DEBUG_VIDENC(phys_enc, "prog fetch is not needed, large vbp+vsw\n");
++    actual_vfp_lines = 0;
++  } else if (timing->v_front_porch < needed_vfp_lines) {
++    /* Warn fetch needed, but not enough porch in panel config */
++    pr_warn_once("low vbp+vfp may lead to perf issues in some cases\n");
++    DPU_DEBUG_VIDENC(phys_enc, "less vfp than fetch req, using entire vfp\n");
++    actual_vfp_lines = timing->v_front_porch;
++  } else {
++    DPU_DEBUG_VIDENC(phys_enc, "room in vfp for needed prefetch\n");
++    actual_vfp_lines = needed_vfp_lines;
++  }
++
++  DPU_DEBUG_VIDENC(
++      phys_enc, "v_front_porch %u v_back_porch %u vsync_pulse_width %u\n",
++      timing->v_front_porch, timing->v_back_porch, timing->vsync_pulse_width);
++  DPU_DEBUG_VIDENC(phys_enc,
++                   "wc_lines %u needed_vfp_lines %u actual_vfp_lines %u\n",
++                   worst_case_needed_lines, needed_vfp_lines, actual_vfp_lines);
+ 
+-	return actual_vfp_lines;
++  return actual_vfp_lines;
+ }
+ 
+ /*
+@@ -216,562 +198,535 @@
+  *
+  * @timing: Pointer to the intf timing information for the requested mode
+  */
+-static void programmable_fetch_config(struct dpu_encoder_phys *phys_enc,
+-				      const struct dpu_hw_intf_timing_params *timing)
+-{
+-	struct dpu_hw_intf_prog_fetch f = { 0 };
+-	u32 vfp_fetch_lines = 0;
+-	u32 horiz_total = 0;
+-	u32 vert_total = 0;
+-	u32 vfp_fetch_start_vsync_counter = 0;
+-	unsigned long lock_flags;
+-
+-	if (WARN_ON_ONCE(!phys_enc->hw_intf->ops.setup_prg_fetch))
+-		return;
+-
+-	vfp_fetch_lines = programmable_fetch_get_num_lines(phys_enc, timing);
+-	if (vfp_fetch_lines) {
+-		vert_total = get_vertical_total(timing);
+-		horiz_total = get_horizontal_total(timing);
+-		vfp_fetch_start_vsync_counter =
+-		    (vert_total - vfp_fetch_lines) * horiz_total + 1;
+-		f.enable = 1;
+-		f.fetch_start = vfp_fetch_start_vsync_counter;
+-	}
+-
+-	DPU_DEBUG_VIDENC(phys_enc,
+-		"vfp_fetch_lines %u vfp_fetch_start_vsync_counter %u\n",
+-		vfp_fetch_lines, vfp_fetch_start_vsync_counter);
+-
+-	spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-	phys_enc->hw_intf->ops.setup_prg_fetch(phys_enc->hw_intf, &f);
+-	spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+-}
+-
+-static void dpu_encoder_phys_vid_setup_timing_engine(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	struct drm_display_mode mode;
+-	struct dpu_hw_intf_timing_params timing_params = { 0 };
+-	const struct msm_format *fmt = NULL;
+-	u32 fmt_fourcc;
+-	unsigned long lock_flags;
+-	struct dpu_hw_intf_cfg intf_cfg = { 0 };
+-
+-	drm_mode_init(&mode, &phys_enc->cached_mode);
+-
+-	if (!phys_enc->hw_ctl->ops.setup_intf_cfg) {
+-		DPU_ERROR("invalid encoder %d\n", phys_enc != NULL);
+-		return;
+-	}
+-
+-	if (!phys_enc->hw_intf->ops.setup_timing_gen) {
+-		DPU_ERROR("timing engine setup is not supported\n");
+-		return;
+-	}
+-
+-	DPU_DEBUG_VIDENC(phys_enc, "enabling mode:\n");
+-	drm_mode_debug_printmodeline(&mode);
+-
+-	fmt_fourcc = dpu_encoder_get_drm_fmt(phys_enc);
+-
+-	if (phys_enc->split_role != ENC_ROLE_SOLO || fmt_fourcc == DRM_FORMAT_YUV420) {
+-		mode.hdisplay >>= 1;
+-		mode.htotal >>= 1;
+-		mode.hsync_start >>= 1;
+-		mode.hsync_end >>= 1;
+-		mode.hskew >>= 1;
+-
+-		DPU_DEBUG_VIDENC(phys_enc,
+-			"split_role %d, halve horizontal %d %d %d %d %d\n",
+-			phys_enc->split_role,
+-			mode.hdisplay, mode.htotal,
+-			mode.hsync_start, mode.hsync_end,
+-			mode.hskew);
+-	}
+-
+-	drm_mode_to_intf_timing_params(phys_enc, &mode, &timing_params);
+-
+-	fmt = mdp_get_format(&phys_enc->dpu_kms->base, fmt_fourcc, 0);
+-	DPU_DEBUG_VIDENC(phys_enc, "fmt_fourcc 0x%X\n", fmt_fourcc);
+-
+-	if (phys_enc->hw_cdm)
+-		intf_cfg.cdm = phys_enc->hw_cdm->idx;
+-	intf_cfg.intf = phys_enc->hw_intf->idx;
+-	intf_cfg.intf_mode_sel = DPU_CTL_MODE_SEL_VID;
+-	intf_cfg.stream_sel = 0; /* Don't care value for video mode */
+-	intf_cfg.mode_3d = dpu_encoder_helper_get_3d_blend_mode(phys_enc);
+-	intf_cfg.dsc = dpu_encoder_helper_get_dsc(phys_enc);
+-	if (intf_cfg.mode_3d && phys_enc->hw_pp->merge_3d)
+-		intf_cfg.merge_3d = phys_enc->hw_pp->merge_3d->idx;
+-
+-	spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-	phys_enc->hw_intf->ops.setup_timing_gen(phys_enc->hw_intf,
+-			&timing_params, fmt,
+-			phys_enc->dpu_kms->catalog->mdss_ver);
+-	phys_enc->hw_ctl->ops.setup_intf_cfg(phys_enc->hw_ctl, &intf_cfg);
+-
+-	/* setup which pp blk will connect to this intf */
+-	if (phys_enc->hw_intf->ops.bind_pingpong_blk)
+-		phys_enc->hw_intf->ops.bind_pingpong_blk(
+-				phys_enc->hw_intf,
+-				phys_enc->hw_pp->idx);
+-
+-	if (phys_enc->hw_pp->merge_3d)
+-		phys_enc->hw_pp->merge_3d->ops.setup_3d_mode(phys_enc->hw_pp->merge_3d, intf_cfg.mode_3d);
+-
+-	spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+-
+-	programmable_fetch_config(phys_enc, &timing_params);
+-}
+-
+-static void dpu_encoder_phys_vid_vblank_irq(void *arg)
+-{
+-	struct dpu_encoder_phys *phys_enc = arg;
+-	struct dpu_hw_ctl *hw_ctl;
+-	unsigned long lock_flags;
+-	u32 flush_register = 0;
+-
+-	hw_ctl = phys_enc->hw_ctl;
+-
+-	DPU_ATRACE_BEGIN("vblank_irq");
+-
+-	dpu_encoder_vblank_callback(phys_enc->parent, phys_enc);
+-
+-	atomic_read(&phys_enc->pending_kickoff_cnt);
+-
+-	/*
+-	 * only decrement the pending flush count if we've actually flushed
+-	 * hardware. due to sw irq latency, vblank may have already happened
+-	 * so we need to double-check with hw that it accepted the flush bits
+-	 */
+-	spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-	if (hw_ctl->ops.get_flush_register)
+-		flush_register = hw_ctl->ops.get_flush_register(hw_ctl);
+-
+-	if (!(flush_register & hw_ctl->ops.get_pending_flush(hw_ctl)))
+-		atomic_add_unless(&phys_enc->pending_kickoff_cnt, -1, 0);
+-	spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+-
+-	/* Signal any waiting atomic commit thread */
+-	wake_up_all(&phys_enc->pending_kickoff_wq);
+-
+-	dpu_encoder_frame_done_callback(phys_enc->parent, phys_enc,
+-			DPU_ENCODER_FRAME_EVENT_DONE);
+-
+-	DPU_ATRACE_END("vblank_irq");
+-}
+-
+-static void dpu_encoder_phys_vid_underrun_irq(void *arg)
+-{
+-	struct dpu_encoder_phys *phys_enc = arg;
+-
+-	dpu_encoder_underrun_callback(phys_enc->parent, phys_enc);
+-}
+-
+-static bool dpu_encoder_phys_vid_needs_single_flush(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	return phys_enc->split_role != ENC_ROLE_SOLO;
+-}
+-
+-static void dpu_encoder_phys_vid_atomic_mode_set(
+-		struct dpu_encoder_phys *phys_enc,
+-		struct drm_crtc_state *crtc_state,
+-		struct drm_connector_state *conn_state)
+-{
+-	phys_enc->irq[INTR_IDX_VSYNC] = phys_enc->hw_intf->cap->intr_vsync;
+-
+-	phys_enc->irq[INTR_IDX_UNDERRUN] = phys_enc->hw_intf->cap->intr_underrun;
+-}
+-
+-static int dpu_encoder_phys_vid_control_vblank_irq(
+-		struct dpu_encoder_phys *phys_enc,
+-		bool enable)
+-{
+-	int ret = 0;
+-	int refcount;
+-
+-	mutex_lock(&phys_enc->vblank_ctl_lock);
+-	refcount = phys_enc->vblank_refcount;
+-
+-	/* Slave encoders don't report vblank */
+-	if (!dpu_encoder_phys_vid_is_master(phys_enc))
+-		goto end;
+-
+-	/* protect against negative */
+-	if (!enable && refcount == 0) {
+-		ret = -EINVAL;
+-		goto end;
+-	}
+-
+-	DRM_DEBUG_VBL("id:%u enable=%d/%d\n", DRMID(phys_enc->parent), enable,
+-		      refcount);
+-
+-	if (enable) {
+-		if (phys_enc->vblank_refcount == 0)
+-			ret = dpu_core_irq_register_callback(phys_enc->dpu_kms,
+-					phys_enc->irq[INTR_IDX_VSYNC],
+-					dpu_encoder_phys_vid_vblank_irq,
+-					phys_enc);
+-		if (!ret)
+-			phys_enc->vblank_refcount++;
+-	} else if (!enable) {
+-		if (phys_enc->vblank_refcount == 1)
+-			ret = dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
+-					phys_enc->irq[INTR_IDX_VSYNC]);
+-		if (!ret)
+-			phys_enc->vblank_refcount--;
+-	}
++static void
++programmable_fetch_config(struct dpu_encoder_phys *phys_enc,
++                          const struct dpu_hw_intf_timing_params *timing) {
++  struct dpu_hw_intf_prog_fetch f = {0};
++  u32 vfp_fetch_lines = 0;
++  u32 horiz_total = 0;
++  u32 vert_total = 0;
++  u32 vfp_fetch_start_vsync_counter = 0;
++  unsigned long lock_flags;
++
++  if (WARN_ON_ONCE(!phys_enc->hw_intf->ops.setup_prg_fetch))
++    return;
++
++  vfp_fetch_lines = programmable_fetch_get_num_lines(phys_enc, timing);
++  if (vfp_fetch_lines) {
++    vert_total = get_vertical_total(timing);
++    horiz_total = get_horizontal_total(timing);
++    vfp_fetch_start_vsync_counter =
++        (vert_total - vfp_fetch_lines) * horiz_total + 1;
++    f.enable = 1;
++    f.fetch_start = vfp_fetch_start_vsync_counter;
++  }
++
++  DPU_DEBUG_VIDENC(phys_enc,
++                   "vfp_fetch_lines %u vfp_fetch_start_vsync_counter %u\n",
++                   vfp_fetch_lines, vfp_fetch_start_vsync_counter);
++
++  spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
++  phys_enc->hw_intf->ops.setup_prg_fetch(phys_enc->hw_intf, &f);
++  spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
++}
++
++static void
++dpu_encoder_phys_vid_setup_timing_engine(struct dpu_encoder_phys *phys_enc) {
++  struct drm_display_mode mode;
++  struct dpu_hw_intf_timing_params timing_params = {0};
++  const struct msm_format *fmt = NULL;
++  u32 fmt_fourcc;
++  unsigned long lock_flags;
++  struct dpu_hw_intf_cfg intf_cfg = {0};
++
++  drm_mode_init(&mode, &phys_enc->cached_mode);
++
++  if (!phys_enc->hw_ctl->ops.setup_intf_cfg) {
++    DPU_ERROR("invalid encoder %d\n", phys_enc != NULL);
++    return;
++  }
++
++  if (!phys_enc->hw_intf->ops.setup_timing_gen) {
++    DPU_ERROR("timing engine setup is not supported\n");
++    return;
++  }
++
++  DPU_DEBUG_VIDENC(phys_enc, "enabling mode:\n");
++  drm_mode_debug_printmodeline(&mode);
++
++  fmt_fourcc = dpu_encoder_get_drm_fmt(phys_enc);
++
++  if (phys_enc->split_role != ENC_ROLE_SOLO ||
++      fmt_fourcc == DRM_FORMAT_YUV420) {
++    mode.hdisplay >>= 1;
++    mode.htotal >>= 1;
++    mode.hsync_start >>= 1;
++    mode.hsync_end >>= 1;
++    mode.hskew >>= 1;
++
++    DPU_DEBUG_VIDENC(phys_enc,
++                     "split_role %d, halve horizontal %d %d %d %d %d\n",
++                     phys_enc->split_role, mode.hdisplay, mode.htotal,
++                     mode.hsync_start, mode.hsync_end, mode.hskew);
++  }
++
++  drm_mode_to_intf_timing_params(phys_enc, &mode, &timing_params);
++
++  fmt = mdp_get_format(&phys_enc->dpu_kms->base, fmt_fourcc, 0);
++  DPU_DEBUG_VIDENC(phys_enc, "fmt_fourcc 0x%X\n", fmt_fourcc);
++
++  if (phys_enc->hw_cdm)
++    intf_cfg.cdm = phys_enc->hw_cdm->idx;
++  intf_cfg.intf = phys_enc->hw_intf->idx;
++  intf_cfg.intf_mode_sel = DPU_CTL_MODE_SEL_VID;
++  intf_cfg.stream_sel = 0; /* Don't care value for video mode */
++  intf_cfg.mode_3d = dpu_encoder_helper_get_3d_blend_mode(phys_enc);
++  intf_cfg.dsc = dpu_encoder_helper_get_dsc(phys_enc);
++  if (intf_cfg.mode_3d && phys_enc->hw_pp->merge_3d)
++    intf_cfg.merge_3d = phys_enc->hw_pp->merge_3d->idx;
++
++  spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
++  phys_enc->hw_intf->ops.setup_timing_gen(phys_enc->hw_intf, &timing_params,
++                                          fmt,
++                                          phys_enc->dpu_kms->catalog->mdss_ver);
++  phys_enc->hw_ctl->ops.setup_intf_cfg(phys_enc->hw_ctl, &intf_cfg);
++
++  /* setup which pp blk will connect to this intf */
++  if (phys_enc->hw_intf->ops.bind_pingpong_blk)
++    phys_enc->hw_intf->ops.bind_pingpong_blk(phys_enc->hw_intf,
++                                             phys_enc->hw_pp->idx);
++
++  if (phys_enc->hw_pp->merge_3d)
++    phys_enc->hw_pp->merge_3d->ops.setup_3d_mode(phys_enc->hw_pp->merge_3d,
++                                                 intf_cfg.mode_3d);
++
++  spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
++
++  programmable_fetch_config(phys_enc, &timing_params);
++}
++
++static void dpu_encoder_phys_vid_vblank_irq(void *arg) {
++  struct dpu_encoder_phys *phys_enc = arg;
++  struct dpu_hw_ctl *hw_ctl;
++  unsigned long lock_flags;
++  u32 flush_register = 0;
++
++  hw_ctl = phys_enc->hw_ctl;
++
++  DPU_ATRACE_BEGIN("vblank_irq");
++
++  dpu_encoder_vblank_callback(phys_enc->parent, phys_enc);
++
++  atomic_read(&phys_enc->pending_kickoff_cnt);
++
++  /*
++   * only decrement the pending flush count if we've actually flushed
++   * hardware. due to sw irq latency, vblank may have already happened
++   * so we need to double-check with hw that it accepted the flush bits
++   */
++  spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
++  if (hw_ctl->ops.get_flush_register)
++    flush_register = hw_ctl->ops.get_flush_register(hw_ctl);
++
++  atomic_add_unless(&phys_enc->pending_kickoff_cnt, -1, 0);
++  spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
++
++  /* Signal any waiting atomic commit thread */
++  wake_up_all(&phys_enc->pending_kickoff_wq);
++
++  dpu_encoder_frame_done_callback(phys_enc->parent, phys_enc,
++                                  DPU_ENCODER_FRAME_EVENT_DONE);
++
++  DPU_ATRACE_END("vblank_irq");
++}
++
++static void dpu_encoder_phys_vid_underrun_irq(void *arg) {
++  struct dpu_encoder_phys *phys_enc = arg;
++
++  dpu_encoder_underrun_callback(phys_enc->parent, phys_enc);
++}
++
++static bool
++dpu_encoder_phys_vid_needs_single_flush(struct dpu_encoder_phys *phys_enc) {
++  return phys_enc->split_role != ENC_ROLE_SOLO;
++}
++
++static void
++dpu_encoder_phys_vid_atomic_mode_set(struct dpu_encoder_phys *phys_enc,
++                                     struct drm_crtc_state *crtc_state,
++                                     struct drm_connector_state *conn_state) {
++  phys_enc->irq[INTR_IDX_VSYNC] = phys_enc->hw_intf->cap->intr_vsync;
++
++  phys_enc->irq[INTR_IDX_UNDERRUN] = phys_enc->hw_intf->cap->intr_underrun;
++}
++
++static int
++dpu_encoder_phys_vid_control_vblank_irq(struct dpu_encoder_phys *phys_enc,
++                                        bool enable) {
++  int ret = 0;
++  int refcount;
++
++  mutex_lock(&phys_enc->vblank_ctl_lock);
++  refcount = phys_enc->vblank_refcount;
++
++  /* Slave encoders don't report vblank */
++  if (!dpu_encoder_phys_vid_is_master(phys_enc))
++    goto end;
++
++  /* protect against negative */
++  if (!enable && refcount == 0) {
++    ret = -EINVAL;
++    goto end;
++  }
++
++  DRM_DEBUG_VBL("id:%u enable=%d/%d\n", DRMID(phys_enc->parent), enable,
++                refcount);
++
++  if (enable) {
++    if (phys_enc->vblank_refcount == 0)
++      ret = dpu_core_irq_register_callback(
++          phys_enc->dpu_kms, phys_enc->irq[INTR_IDX_VSYNC],
++          dpu_encoder_phys_vid_vblank_irq, phys_enc);
++    if (!ret)
++      phys_enc->vblank_refcount++;
++  } else if (!enable) {
++    if (phys_enc->vblank_refcount == 1)
++      ret = dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
++                                             phys_enc->irq[INTR_IDX_VSYNC]);
++    if (!ret)
++      phys_enc->vblank_refcount--;
++  }
+ 
+ end:
+-	mutex_unlock(&phys_enc->vblank_ctl_lock);
+-	if (ret) {
+-		DRM_ERROR("failed: id:%u intf:%d ret:%d enable:%d refcnt:%d\n",
+-			  DRMID(phys_enc->parent),
+-			  phys_enc->hw_intf->idx - INTF_0, ret, enable,
+-			  refcount);
+-	}
+-	return ret;
+-}
+-
+-static void dpu_encoder_phys_vid_enable(struct dpu_encoder_phys *phys_enc)
+-{
+-	struct dpu_hw_ctl *ctl;
+-	const struct msm_format *fmt;
+-	u32 fmt_fourcc;
+-	u32 mode_3d;
+-
+-	ctl = phys_enc->hw_ctl;
+-	fmt_fourcc = dpu_encoder_get_drm_fmt(phys_enc);
+-	fmt = mdp_get_format(&phys_enc->dpu_kms->base, fmt_fourcc, 0);
+-	mode_3d = dpu_encoder_helper_get_3d_blend_mode(phys_enc);
+-
+-	DPU_DEBUG_VIDENC(phys_enc, "\n");
+-
+-	if (WARN_ON(!phys_enc->hw_intf->ops.enable_timing))
+-		return;
+-
+-	dpu_encoder_helper_split_config(phys_enc, phys_enc->hw_intf->idx);
+-
+-	dpu_encoder_helper_phys_setup_cdm(phys_enc, fmt, CDM_CDWN_OUTPUT_HDMI);
+-
+-	dpu_encoder_phys_vid_setup_timing_engine(phys_enc);
+-
+-	/*
+-	 * For single flush cases (dual-ctl or pp-split), skip setting the
+-	 * flush bit for the slave intf, since both intfs use same ctl
+-	 * and HW will only flush the master.
+-	 */
+-	if (dpu_encoder_phys_vid_needs_single_flush(phys_enc) &&
+-		!dpu_encoder_phys_vid_is_master(phys_enc))
+-		goto skip_flush;
+-
+-	ctl->ops.update_pending_flush_intf(ctl, phys_enc->hw_intf->idx);
+-	if (mode_3d && ctl->ops.update_pending_flush_merge_3d &&
+-	    phys_enc->hw_pp->merge_3d)
+-		ctl->ops.update_pending_flush_merge_3d(ctl, phys_enc->hw_pp->merge_3d->idx);
+-
+-	if (ctl->ops.update_pending_flush_cdm && phys_enc->hw_cdm)
+-		ctl->ops.update_pending_flush_cdm(ctl, phys_enc->hw_cdm->idx);
+-
+-	/*
+-	 * Peripheral flush must be updated whenever flushing SDP packets is needed.
+-	 * SDP packets are required for any YUV format (YUV420, YUV422, YUV444).
+-	 */
+-	if (ctl->ops.update_pending_flush_periph && dpu_encoder_needs_periph_flush(phys_enc))
+-		ctl->ops.update_pending_flush_periph(ctl, phys_enc->hw_intf->idx);
++  mutex_unlock(&phys_enc->vblank_ctl_lock);
++  if (ret) {
++    DRM_ERROR("failed: id:%u intf:%d ret:%d enable:%d refcnt:%d\n",
++              DRMID(phys_enc->parent), phys_enc->hw_intf->idx - INTF_0, ret,
++              enable, refcount);
++  }
++  return ret;
++}
++
++static void dpu_encoder_phys_vid_enable(struct dpu_encoder_phys *phys_enc) {
++  struct dpu_hw_ctl *ctl;
++  const struct msm_format *fmt;
++  u32 fmt_fourcc;
++  u32 mode_3d;
++
++  ctl = phys_enc->hw_ctl;
++  fmt_fourcc = dpu_encoder_get_drm_fmt(phys_enc);
++  fmt = mdp_get_format(&phys_enc->dpu_kms->base, fmt_fourcc, 0);
++  mode_3d = dpu_encoder_helper_get_3d_blend_mode(phys_enc);
++
++  DPU_DEBUG_VIDENC(phys_enc, "\n");
++
++  if (WARN_ON(!phys_enc->hw_intf->ops.enable_timing))
++    return;
++
++  dpu_encoder_helper_split_config(phys_enc, phys_enc->hw_intf->idx);
++
++  dpu_encoder_helper_phys_setup_cdm(phys_enc, fmt, CDM_CDWN_OUTPUT_HDMI);
++
++  dpu_encoder_phys_vid_setup_timing_engine(phys_enc);
++
++  /*
++   * For single flush cases (dual-ctl or pp-split), skip setting the
++   * flush bit for the slave intf, since both intfs use same ctl
++   * and HW will only flush the master.
++   */
++  if (dpu_encoder_phys_vid_needs_single_flush(phys_enc) &&
++      !dpu_encoder_phys_vid_is_master(phys_enc))
++    goto skip_flush;
++
++  ctl->ops.update_pending_flush_intf(ctl, phys_enc->hw_intf->idx);
++  if (mode_3d && ctl->ops.update_pending_flush_merge_3d &&
++      phys_enc->hw_pp->merge_3d)
++    ctl->ops.update_pending_flush_merge_3d(ctl, phys_enc->hw_pp->merge_3d->idx);
++
++  if (ctl->ops.update_pending_flush_cdm && phys_enc->hw_cdm)
++    ctl->ops.update_pending_flush_cdm(ctl, phys_enc->hw_cdm->idx);
++
++  /*
++   * Peripheral flush must be updated whenever flushing SDP packets is needed.
++   * SDP packets are required for any YUV format (YUV420, YUV422, YUV444).
++   */
++  if (ctl->ops.update_pending_flush_periph &&
++      dpu_encoder_needs_periph_flush(phys_enc))
++    ctl->ops.update_pending_flush_periph(ctl, phys_enc->hw_intf->idx);
+ 
+ skip_flush:
+-	DPU_DEBUG_VIDENC(phys_enc,
+-		"update pending flush ctl %d intf %d\n",
+-		ctl->idx - CTL_0, phys_enc->hw_intf->idx);
+-
+-	atomic_set(&phys_enc->underrun_cnt, 0);
+-
+-	/* ctl_flush & timing engine enable will be triggered by framework */
+-	if (phys_enc->enable_state == DPU_ENC_DISABLED)
+-		phys_enc->enable_state = DPU_ENC_ENABLING;
+-}
+-
+-static int dpu_encoder_phys_vid_wait_for_tx_complete(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	struct dpu_encoder_wait_info wait_info;
+-	int ret;
+-
+-	wait_info.wq = &phys_enc->pending_kickoff_wq;
+-	wait_info.atomic_cnt = &phys_enc->pending_kickoff_cnt;
+-	wait_info.timeout_ms = KICKOFF_TIMEOUT_MS;
+-
+-	if (!dpu_encoder_phys_vid_is_master(phys_enc)) {
+-		return 0;
+-	}
+-
+-	/* Wait for kickoff to complete */
+-	ret = dpu_encoder_helper_wait_for_irq(phys_enc,
+-			phys_enc->irq[INTR_IDX_VSYNC],
+-			dpu_encoder_phys_vid_vblank_irq,
+-			&wait_info);
+-
+-	if (ret == -ETIMEDOUT) {
+-		dpu_encoder_helper_report_irq_timeout(phys_enc, INTR_IDX_VSYNC);
+-	}
+-
+-	return ret;
+-}
+-
+-static int dpu_encoder_phys_vid_wait_for_commit_done(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	struct dpu_hw_ctl *hw_ctl = phys_enc->hw_ctl;
+-	int ret;
+-
+-	if (!hw_ctl)
+-		return 0;
+-
+-	ret = wait_event_timeout(phys_enc->pending_kickoff_wq,
+-		(hw_ctl->ops.get_flush_register(hw_ctl) == 0),
+-		msecs_to_jiffies(50));
+-	if (ret <= 0) {
+-		DPU_ERROR("vblank timeout: %x\n", hw_ctl->ops.get_flush_register(hw_ctl));
+-		return -ETIMEDOUT;
+-	}
+-
+-	return 0;
+-}
+-
+-static void dpu_encoder_phys_vid_prepare_for_kickoff(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	struct dpu_hw_ctl *ctl;
+-	int rc;
+-	struct drm_encoder *drm_enc;
+-
+-	drm_enc = phys_enc->parent;
+-
+-	ctl = phys_enc->hw_ctl;
+-	if (!ctl->ops.wait_reset_status)
+-		return;
+-
+-	/*
+-	 * hw supports hardware initiated ctl reset, so before we kickoff a new
+-	 * frame, need to check and wait for hw initiated ctl reset completion
+-	 */
+-	rc = ctl->ops.wait_reset_status(ctl);
+-	if (rc) {
+-		DPU_ERROR_VIDENC(phys_enc, "ctl %d reset failure: %d\n",
+-				ctl->idx, rc);
+-		msm_disp_snapshot_state(drm_enc->dev);
+-		dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
+-				phys_enc->irq[INTR_IDX_VSYNC]);
+-	}
+-}
+-
+-static void dpu_encoder_phys_vid_disable(struct dpu_encoder_phys *phys_enc)
+-{
+-	unsigned long lock_flags;
+-	int ret;
+-	struct dpu_hw_intf_status intf_status = {0};
+-
+-	if (!phys_enc->parent || !phys_enc->parent->dev) {
+-		DPU_ERROR("invalid encoder/device\n");
+-		return;
+-	}
+-
+-	if (!phys_enc->hw_intf) {
+-		DPU_ERROR("invalid hw_intf %d hw_ctl %d\n",
+-				phys_enc->hw_intf != NULL, phys_enc->hw_ctl != NULL);
+-		return;
+-	}
+-
+-	if (WARN_ON(!phys_enc->hw_intf->ops.enable_timing))
+-		return;
+-
+-	if (phys_enc->enable_state == DPU_ENC_DISABLED) {
+-		DPU_ERROR("already disabled\n");
+-		return;
+-	}
+-
+-	spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-	phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 0);
+-	if (dpu_encoder_phys_vid_is_master(phys_enc))
+-		dpu_encoder_phys_inc_pending(phys_enc);
+-	spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+-
+-	/*
+-	 * Wait for a vsync so we know the ENABLE=0 latched before
+-	 * the (connector) source of the vsync's gets disabled,
+-	 * otherwise we end up in a funny state if we re-enable
+-	 * before the disable latches, which results that some of
+-	 * the settings changes for the new modeset (like new
+-	 * scanout buffer) don't latch properly..
+-	 */
+-	if (dpu_encoder_phys_vid_is_master(phys_enc)) {
+-		ret = dpu_encoder_phys_vid_wait_for_tx_complete(phys_enc);
+-		if (ret) {
+-			atomic_set(&phys_enc->pending_kickoff_cnt, 0);
+-			DRM_ERROR("wait disable failed: id:%u intf:%d ret:%d\n",
+-				  DRMID(phys_enc->parent),
+-				  phys_enc->hw_intf->idx - INTF_0, ret);
+-		}
+-	}
+-
+-	if (phys_enc->hw_intf && phys_enc->hw_intf->ops.get_status)
+-		phys_enc->hw_intf->ops.get_status(phys_enc->hw_intf, &intf_status);
+-
+-	/*
+-	 * Wait for a vsync if timing en status is on after timing engine
+-	 * is disabled.
+-	 */
+-	if (intf_status.is_en && dpu_encoder_phys_vid_is_master(phys_enc)) {
+-		spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-		dpu_encoder_phys_inc_pending(phys_enc);
+-		spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+-		ret = dpu_encoder_phys_vid_wait_for_tx_complete(phys_enc);
+-		if (ret) {
+-			atomic_set(&phys_enc->pending_kickoff_cnt, 0);
+-			DRM_ERROR("wait disable failed: id:%u intf:%d ret:%d\n",
+-				  DRMID(phys_enc->parent),
+-				  phys_enc->hw_intf->idx - INTF_0, ret);
+-		}
+-	}
+-
+-	dpu_encoder_helper_phys_cleanup(phys_enc);
+-	phys_enc->enable_state = DPU_ENC_DISABLED;
+-}
+-
+-static void dpu_encoder_phys_vid_handle_post_kickoff(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	unsigned long lock_flags;
+-
+-	/*
+-	 * Video mode must flush CTL before enabling timing engine
+-	 * Video encoders need to turn on their interfaces now
+-	 */
+-	if (phys_enc->enable_state == DPU_ENC_ENABLING) {
+-		trace_dpu_enc_phys_vid_post_kickoff(DRMID(phys_enc->parent),
+-				    phys_enc->hw_intf->idx - INTF_0);
+-		spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+-		phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
+-		spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+-		phys_enc->enable_state = DPU_ENC_ENABLED;
+-	}
+-}
+-
+-static void dpu_encoder_phys_vid_irq_enable(struct dpu_encoder_phys *phys_enc)
+-{
+-	int ret;
+-
+-	trace_dpu_enc_phys_vid_irq_enable(DRMID(phys_enc->parent),
+-					  phys_enc->hw_intf->idx - INTF_0,
+-					  phys_enc->vblank_refcount);
+-
+-	ret = dpu_encoder_phys_vid_control_vblank_irq(phys_enc, true);
+-	if (WARN_ON(ret))
+-		return;
+-
+-	dpu_core_irq_register_callback(phys_enc->dpu_kms,
+-				       phys_enc->irq[INTR_IDX_UNDERRUN],
+-				       dpu_encoder_phys_vid_underrun_irq,
+-				       phys_enc);
+-}
+-
+-static void dpu_encoder_phys_vid_irq_disable(struct dpu_encoder_phys *phys_enc)
+-{
+-	trace_dpu_enc_phys_vid_irq_disable(DRMID(phys_enc->parent),
+-					   phys_enc->hw_intf->idx - INTF_0,
+-					   phys_enc->vblank_refcount);
+-
+-	dpu_encoder_phys_vid_control_vblank_irq(phys_enc, false);
+-	dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
+-					 phys_enc->irq[INTR_IDX_UNDERRUN]);
+-}
+-
+-static int dpu_encoder_phys_vid_get_line_count(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	if (!dpu_encoder_phys_vid_is_master(phys_enc))
+-		return -EINVAL;
+-
+-	if (!phys_enc->hw_intf || !phys_enc->hw_intf->ops.get_line_count)
+-		return -EINVAL;
+-
+-	return phys_enc->hw_intf->ops.get_line_count(phys_enc->hw_intf);
+-}
+-
+-static int dpu_encoder_phys_vid_get_frame_count(
+-		struct dpu_encoder_phys *phys_enc)
+-{
+-	struct dpu_hw_intf_status s = {0};
+-	u32 fetch_start = 0;
+-	struct drm_display_mode mode;
+-
+-	drm_mode_init(&mode, &phys_enc->cached_mode);
+-
+-	if (!dpu_encoder_phys_vid_is_master(phys_enc))
+-		return -EINVAL;
+-
+-	if (!phys_enc->hw_intf || !phys_enc->hw_intf->ops.get_status)
+-		return -EINVAL;
+-
+-	phys_enc->hw_intf->ops.get_status(phys_enc->hw_intf, &s);
+-
+-	if (s.is_prog_fetch_en && s.is_en) {
+-		fetch_start = mode.vtotal - (mode.vsync_start - mode.vdisplay);
+-		if ((s.line_count > fetch_start) &&
+-			(s.line_count <= mode.vtotal))
+-			return s.frame_count + 1;
+-	}
+-
+-	return s.frame_count;
+-}
+-
+-static void dpu_encoder_phys_vid_init_ops(struct dpu_encoder_phys_ops *ops)
+-{
+-	ops->is_master = dpu_encoder_phys_vid_is_master;
+-	ops->atomic_mode_set = dpu_encoder_phys_vid_atomic_mode_set;
+-	ops->enable = dpu_encoder_phys_vid_enable;
+-	ops->disable = dpu_encoder_phys_vid_disable;
+-	ops->control_vblank_irq = dpu_encoder_phys_vid_control_vblank_irq;
+-	ops->wait_for_commit_done = dpu_encoder_phys_vid_wait_for_commit_done;
+-	ops->wait_for_tx_complete = dpu_encoder_phys_vid_wait_for_tx_complete;
+-	ops->irq_enable = dpu_encoder_phys_vid_irq_enable;
+-	ops->irq_disable = dpu_encoder_phys_vid_irq_disable;
+-	ops->prepare_for_kickoff = dpu_encoder_phys_vid_prepare_for_kickoff;
+-	ops->handle_post_kickoff = dpu_encoder_phys_vid_handle_post_kickoff;
+-	ops->needs_single_flush = dpu_encoder_phys_vid_needs_single_flush;
+-	ops->get_line_count = dpu_encoder_phys_vid_get_line_count;
+-	ops->get_frame_count = dpu_encoder_phys_vid_get_frame_count;
+-}
+-
+-struct dpu_encoder_phys *dpu_encoder_phys_vid_init(struct drm_device *dev,
+-		struct dpu_enc_phys_init_params *p)
+-{
+-	struct dpu_encoder_phys *phys_enc = NULL;
+-
+-	if (!p) {
+-		DPU_ERROR("failed to create encoder due to invalid parameter\n");
+-		return ERR_PTR(-EINVAL);
+-	}
+-
+-	phys_enc = drmm_kzalloc(dev, sizeof(*phys_enc), GFP_KERNEL);
+-	if (!phys_enc) {
+-		DPU_ERROR("failed to create encoder due to memory allocation error\n");
+-		return ERR_PTR(-ENOMEM);
+-	}
+-
+-	DPU_DEBUG_VIDENC(phys_enc, "\n");
+-
+-	dpu_encoder_phys_init(phys_enc, p);
+-	mutex_init(&phys_enc->vblank_ctl_lock);
+-	phys_enc->vblank_refcount = 0;
++  DPU_DEBUG_VIDENC(phys_enc, "update pending flush ctl %d intf %d\n",
++                   ctl->idx - CTL_0, phys_enc->hw_intf->idx);
++
++  atomic_set(&phys_enc->underrun_cnt, 0);
++
++  /* ctl_flush & timing engine enable will be triggered by framework */
++  if (phys_enc->enable_state == DPU_ENC_DISABLED)
++    phys_enc->enable_state = DPU_ENC_ENABLING;
++}
++
++static int
++dpu_encoder_phys_vid_wait_for_tx_complete(struct dpu_encoder_phys *phys_enc) {
++  struct dpu_encoder_wait_info wait_info;
++  int ret;
++
++  wait_info.wq = &phys_enc->pending_kickoff_wq;
++  wait_info.atomic_cnt = &phys_enc->pending_kickoff_cnt;
++  wait_info.timeout_ms = KICKOFF_TIMEOUT_MS;
++
++  if (!dpu_encoder_phys_vid_is_master(phys_enc)) {
++    return 0;
++  }
++
++  /* Wait for kickoff to complete */
++  ret = dpu_encoder_helper_wait_for_irq(phys_enc, phys_enc->irq[INTR_IDX_VSYNC],
++                                        dpu_encoder_phys_vid_vblank_irq,
++                                        &wait_info);
++
++  if (ret == -ETIMEDOUT) {
++    dpu_encoder_helper_report_irq_timeout(phys_enc, INTR_IDX_VSYNC);
++  }
++
++  return ret;
++}
++
++static int
++dpu_encoder_phys_vid_wait_for_commit_done(struct dpu_encoder_phys *phys_enc) {
++  struct dpu_hw_ctl *hw_ctl = phys_enc->hw_ctl;
++  int ret;
++
++  if (!hw_ctl)
++    return 0;
++
++  ret = wait_event_timeout(phys_enc->pending_kickoff_wq,
++                           (atomic_read(&phys_enc->pending_kickoff_cnt) == 0) ||
++                               (hw_ctl->ops.get_flush_register(hw_ctl) == 0),
++                           msecs_to_jiffies(100));
++  if (ret <= 0) {
++    DPU_ERROR("vblank timeout: %x\n", hw_ctl->ops.get_flush_register(hw_ctl));
++    return -ETIMEDOUT;
++  }
++
++  return 0;
++}
++
++static void
++dpu_encoder_phys_vid_prepare_for_kickoff(struct dpu_encoder_phys *phys_enc) {
++  struct dpu_hw_ctl *ctl;
++  int rc;
++  struct drm_encoder *drm_enc;
++
++  drm_enc = phys_enc->parent;
++
++  ctl = phys_enc->hw_ctl;
++  if (!ctl->ops.wait_reset_status)
++    return;
++
++  /*
++   * hw supports hardware initiated ctl reset, so before we kickoff a new
++   * frame, need to check and wait for hw initiated ctl reset completion
++   */
++  rc = ctl->ops.wait_reset_status(ctl);
++  if (rc) {
++    DPU_ERROR_VIDENC(phys_enc, "ctl %d reset failure: %d\n", ctl->idx, rc);
++    msm_disp_snapshot_state(drm_enc->dev);
++  }
++}
++
++static void dpu_encoder_phys_vid_disable(struct dpu_encoder_phys *phys_enc) {
++  unsigned long lock_flags;
++  int ret;
++  struct dpu_hw_intf_status intf_status = {0};
++
++  if (!phys_enc->parent || !phys_enc->parent->dev) {
++    DPU_ERROR("invalid encoder/device\n");
++    return;
++  }
++
++  if (!phys_enc->hw_intf) {
++    DPU_ERROR("invalid hw_intf %d hw_ctl %d\n", phys_enc->hw_intf != NULL,
++              phys_enc->hw_ctl != NULL);
++    return;
++  }
++
++  if (WARN_ON(!phys_enc->hw_intf->ops.enable_timing))
++    return;
++
++  if (phys_enc->enable_state == DPU_ENC_DISABLED) {
++    DPU_ERROR("already disabled\n");
++    return;
++  }
++
++  spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
++  phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 0);
++  if (dpu_encoder_phys_vid_is_master(phys_enc))
++    dpu_encoder_phys_inc_pending(phys_enc);
++  spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
++
++  /*
++   * Wait for a vsync so we know the ENABLE=0 latched before
++   * the (connector) source of the vsync's gets disabled,
++   * otherwise we end up in a funny state if we re-enable
++   * before the disable latches, which results that some of
++   * the settings changes for the new modeset (like new
++   * scanout buffer) don't latch properly..
++   */
++  if (dpu_encoder_phys_vid_is_master(phys_enc)) {
++    ret = dpu_encoder_phys_vid_wait_for_tx_complete(phys_enc);
++    if (ret) {
++      atomic_set(&phys_enc->pending_kickoff_cnt, 0);
++      DRM_ERROR("wait disable failed: id:%u intf:%d ret:%d\n",
++                DRMID(phys_enc->parent), phys_enc->hw_intf->idx - INTF_0, ret);
++    }
++  }
++
++  if (phys_enc->hw_intf && phys_enc->hw_intf->ops.get_status)
++    phys_enc->hw_intf->ops.get_status(phys_enc->hw_intf, &intf_status);
++
++  /*
++   * Wait for a vsync if timing en status is on after timing engine
++   * is disabled.
++   */
++  if (intf_status.is_en && dpu_encoder_phys_vid_is_master(phys_enc)) {
++    spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
++    dpu_encoder_phys_inc_pending(phys_enc);
++    spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
++    ret = dpu_encoder_phys_vid_wait_for_tx_complete(phys_enc);
++    if (ret) {
++      atomic_set(&phys_enc->pending_kickoff_cnt, 0);
++      DRM_ERROR("wait disable failed: id:%u intf:%d ret:%d\n",
++                DRMID(phys_enc->parent), phys_enc->hw_intf->idx - INTF_0, ret);
++    }
++  }
++
++  dpu_encoder_helper_phys_cleanup(phys_enc);
++  phys_enc->enable_state = DPU_ENC_DISABLED;
++}
++
++static void
++dpu_encoder_phys_vid_handle_post_kickoff(struct dpu_encoder_phys *phys_enc) {
++  unsigned long lock_flags;
++
++  /*
++   * Video mode must flush CTL before enabling timing engine
++   * Video encoders need to turn on their interfaces now
++   */
++  if (phys_enc->enable_state == DPU_ENC_ENABLING) {
++    trace_dpu_enc_phys_vid_post_kickoff(DRMID(phys_enc->parent),
++                                        phys_enc->hw_intf->idx - INTF_0);
++    spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
++    phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
++    spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
++    phys_enc->enable_state = DPU_ENC_ENABLED;
++  }
++}
++
++static void dpu_encoder_phys_vid_irq_enable(struct dpu_encoder_phys *phys_enc) {
++  int ret;
++
++  trace_dpu_enc_phys_vid_irq_enable(DRMID(phys_enc->parent),
++                                    phys_enc->hw_intf->idx - INTF_0,
++                                    phys_enc->vblank_refcount);
++
++  ret = dpu_encoder_phys_vid_control_vblank_irq(phys_enc, true);
++  if (WARN_ON(ret))
++    return;
++
++  dpu_core_irq_register_callback(phys_enc->dpu_kms,
++                                 phys_enc->irq[INTR_IDX_UNDERRUN],
++                                 dpu_encoder_phys_vid_underrun_irq, phys_enc);
++}
++
++static void
++dpu_encoder_phys_vid_irq_disable(struct dpu_encoder_phys *phys_enc) {
++  trace_dpu_enc_phys_vid_irq_disable(DRMID(phys_enc->parent),
++                                     phys_enc->hw_intf->idx - INTF_0,
++                                     phys_enc->vblank_refcount);
++
++  dpu_encoder_phys_vid_control_vblank_irq(phys_enc, false);
++  dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
++                                   phys_enc->irq[INTR_IDX_UNDERRUN]);
++}
++
++static int
++dpu_encoder_phys_vid_get_line_count(struct dpu_encoder_phys *phys_enc) {
++  if (!dpu_encoder_phys_vid_is_master(phys_enc))
++    return -EINVAL;
++
++  if (!phys_enc->hw_intf || !phys_enc->hw_intf->ops.get_line_count)
++    return -EINVAL;
++
++  return phys_enc->hw_intf->ops.get_line_count(phys_enc->hw_intf);
++}
++
++static int
++dpu_encoder_phys_vid_get_frame_count(struct dpu_encoder_phys *phys_enc) {
++  struct dpu_hw_intf_status s = {0};
++  u32 fetch_start = 0;
++  struct drm_display_mode mode;
++
++  drm_mode_init(&mode, &phys_enc->cached_mode);
++
++  if (!dpu_encoder_phys_vid_is_master(phys_enc))
++    return -EINVAL;
++
++  if (!phys_enc->hw_intf || !phys_enc->hw_intf->ops.get_status)
++    return -EINVAL;
++
++  phys_enc->hw_intf->ops.get_status(phys_enc->hw_intf, &s);
++
++  if (s.is_prog_fetch_en && s.is_en) {
++    fetch_start = mode.vtotal - (mode.vsync_start - mode.vdisplay);
++    if ((s.line_count > fetch_start) && (s.line_count <= mode.vtotal))
++      return s.frame_count + 1;
++  }
++
++  return s.frame_count;
++}
++
++static void dpu_encoder_phys_vid_init_ops(struct dpu_encoder_phys_ops *ops) {
++  ops->is_master = dpu_encoder_phys_vid_is_master;
++  ops->atomic_mode_set = dpu_encoder_phys_vid_atomic_mode_set;
++  ops->enable = dpu_encoder_phys_vid_enable;
++  ops->disable = dpu_encoder_phys_vid_disable;
++  ops->control_vblank_irq = dpu_encoder_phys_vid_control_vblank_irq;
++  ops->wait_for_commit_done = dpu_encoder_phys_vid_wait_for_commit_done;
++  ops->wait_for_tx_complete = dpu_encoder_phys_vid_wait_for_tx_complete;
++  ops->irq_enable = dpu_encoder_phys_vid_irq_enable;
++  ops->irq_disable = dpu_encoder_phys_vid_irq_disable;
++  ops->prepare_for_kickoff = dpu_encoder_phys_vid_prepare_for_kickoff;
++  ops->handle_post_kickoff = dpu_encoder_phys_vid_handle_post_kickoff;
++  ops->needs_single_flush = dpu_encoder_phys_vid_needs_single_flush;
++  ops->get_line_count = dpu_encoder_phys_vid_get_line_count;
++  ops->get_frame_count = dpu_encoder_phys_vid_get_frame_count;
++}
++
++struct dpu_encoder_phys *
++dpu_encoder_phys_vid_init(struct drm_device *dev,
++                          struct dpu_enc_phys_init_params *p) {
++  struct dpu_encoder_phys *phys_enc = NULL;
++
++  if (!p) {
++    DPU_ERROR("failed to create encoder due to invalid parameter\n");
++    return ERR_PTR(-EINVAL);
++  }
++
++  phys_enc = drmm_kzalloc(dev, sizeof(*phys_enc), GFP_KERNEL);
++  if (!phys_enc) {
++    DPU_ERROR("failed to create encoder due to memory allocation error\n");
++    return ERR_PTR(-ENOMEM);
++  }
++
++  DPU_DEBUG_VIDENC(phys_enc, "\n");
++
++  dpu_encoder_phys_init(phys_enc, p);
++  mutex_init(&phys_enc->vblank_ctl_lock);
++  phys_enc->vblank_refcount = 0;
+ 
+-	dpu_encoder_phys_vid_init_ops(&phys_enc->ops);
+-	phys_enc->intf_mode = INTF_MODE_VIDEO;
++  dpu_encoder_phys_vid_init_ops(&phys_enc->ops);
++  phys_enc->intf_mode = INTF_MODE_VIDEO;
+ 
+-	DPU_DEBUG_VIDENC(phys_enc, "created intf idx:%d\n", p->hw_intf->idx);
++  DPU_DEBUG_VIDENC(phys_enc, "created intf idx:%d\n", p->hw_intf->idx);
+ 
+-	return phys_enc;
++  return phys_enc;
+ }
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+@@ -2094,7 +2094,10 @@
+ 
+ 	dpu_enc = to_dpu_encoder_virt(phys_enc->parent);
+ 
+-	phys_enc->hw_ctl->ops.reset(ctl);
++	/*
++	 * Do not assert ctl reset on phys cleanup/disable to avoid stalling
++	 * hardware state machine during active video streaming.
++	 */
+ 
+ 	dpu_encoder_helper_reset_mixers(phys_enc);
+ 

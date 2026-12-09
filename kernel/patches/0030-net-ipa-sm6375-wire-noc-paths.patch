@@ -1,0 +1,37 @@
+From: Fogos Mainline <fogos@example.com>
+Subject: [PATCH] net: ipa: sm6375: wire three NoC paths and keep them voted
+
+--- a/drivers/net/ipa/data/ipa_data-v4.11.c
++++ b/drivers/net/ipa/data/ipa_data-v4.11.c
+@@ -555,10 +555,29 @@
+ 	.smem_size	= 0x00009000,
+ };
+ 
++static const struct ipa_interconnect_data ipa_interconnect_data_sm6375[] = {
++	{
++		.name			= "memory",
++		.peak_bandwidth		= 600000,	/* 600 MBps */
++		.average_bandwidth	= 150000,	/* 150 MBps */
++	},
++	{
++		.name			= "imem",
++		.peak_bandwidth		= 350000,	/* 350 MBps */
++		.average_bandwidth	= 0,
++	},
++	{
++		.name			= "config",
++		.peak_bandwidth		= 74000,	/* 74 MBps */
++		.average_bandwidth	= 0,
++	},
++};
++
+ static const struct ipa_power_data ipa_power_data_sm6375 = {
+ 	.core_clock_rate	= 80 * 1000 * 1000,
+-	.interconnect_count	= 0,
+-	.interconnect_data	= NULL,
++	.interconnect_count	= ARRAY_SIZE(ipa_interconnect_data_sm6375),
++	.interconnect_data	= ipa_interconnect_data_sm6375,
++	.keep_icc_enabled	= true,
+ };
+ 
+ const struct ipa_data ipa_data_v4_11_sm6375 = {

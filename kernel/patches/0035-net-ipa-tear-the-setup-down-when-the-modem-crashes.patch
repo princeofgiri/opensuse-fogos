@@ -1,0 +1,110 @@
+From: postmarketOS rhodep port
+Subject: [PATCH] net: ipa: tear the setup down when the modem crashes
+
+Ported from rhodep 0081-net-ipa-tear-the-setup-down-when-the-modem-crashes.patch
+for 6.12.16. Calls ipa_teardown() in ipa_modem_crashed() and re-arms the setup
+ready interrupt in QCOM_SSR_BEFORE_POWERUP.
+
+--- a/drivers/net/ipa/ipa.h	2026-12-08 07:21:02.611059460 +0700
++++ b/drivers/net/ipa/ipa.h	2026-12-08 07:21:02.611462321 +0700
+@@ -164,4 +164,10 @@
+  */
+ int ipa_setup(struct ipa *ipa);
+ 
++/**
++ * ipa_teardown() - Inverse of ipa_setup()
++ * @ipa:	IPA pointer
++ */
++void ipa_teardown(struct ipa *ipa);
++
+ #endif /* _IPA_H_ */
+--- a/drivers/net/ipa/ipa_main.c	2026-12-08 07:21:02.610946462 +0700
++++ b/drivers/net/ipa/ipa_main.c	2026-12-08 07:21:02.611421395 +0700
+@@ -174,7 +174,7 @@
+  * ipa_teardown() - Inverse of ipa_setup()
+  * @ipa:	IPA pointer
+  */
+-static void ipa_teardown(struct ipa *ipa)
++void ipa_teardown(struct ipa *ipa)
+ {
+ 	struct ipa_endpoint *exception_endpoint;
+ 	struct ipa_endpoint *command_endpoint;
+--- a/drivers/net/ipa/ipa_modem.c	2026-12-08 07:21:02.611144957 +0700
++++ b/drivers/net/ipa/ipa_modem.c	2026-12-08 07:21:02.611522842 +0700
+@@ -431,6 +431,15 @@
+ 	if (ret)
+ 		dev_err(dev, "error %d zeroing modem memory regions\n", ret);
+ 
++	/* Undo ipa_setup(), so that the modem's next announcement of GSI ready
++	 * is met with a clean setup rather than a second one layered on the
++	 * first. ipa_setup() is not idempotent: it would run gsi_setup() again,
++	 * enable endpoints that are already enabled and call ipa_qmi_setup() a
++	 * second time. This also clears ipa->setup_complete, which otherwise
++	 * stays true through a crash the driver has already cleaned up after.
++	 */
++	ipa_teardown(ipa);
++
+ out_power_put:
+ 	pm_runtime_mark_last_busy(dev);
+ 	(void)pm_runtime_put_autosuspend(dev);
+@@ -448,6 +457,11 @@
+ 		dev_info(dev, "received modem starting event\n");
+ 		ipa_uc_power(ipa);
+ 		ipa_smp2p_notify_reset(ipa);
++		/* The modem is about to boot and will announce GSI ready. That
++		 * interrupt was masked on the way down and nothing else lifts
++		 * it, so lift it here, before the modem can raise it.
++		 */
++		ipa_smp2p_irq_enable_setup(ipa);
+ 		break;
+ 
+ 	case QCOM_SSR_AFTER_POWERUP:
+--- a/drivers/net/ipa/ipa_smp2p.c	2026-12-08 07:21:02.610691383 +0700
++++ b/drivers/net/ipa/ipa_smp2p.c	2026-12-08 07:21:02.611310461 +0700
+@@ -327,6 +327,28 @@
+ 	mutex_unlock(&smp2p->mutex);
+ }
+ 
++/* Re-arm the "setup ready" interrupt, so that a modem which has restarted can
++ * announce GSI ready and have it acted on. Without this the mask applied by
++ * ipa_smp2p_irq_disable_setup() on the modem's way down is never lifted, and
++ * IPA is finished until the next reboot.
++ */
++void ipa_smp2p_irq_enable_setup(struct ipa *ipa)
++{
++	struct ipa_smp2p *smp2p = ipa->smp2p;
++
++	if (!smp2p->setup_ready_irq)
++		return;
++
++	mutex_lock(&smp2p->mutex);
++
++	if (smp2p->setup_disabled) {
++		enable_irq(smp2p->setup_ready_irq);
++		smp2p->setup_disabled = false;
++	}
++
++	mutex_unlock(&smp2p->mutex);
++}
++
+ /* Reset state tracking whether we have notified the modem */
+ void ipa_smp2p_notify_reset(struct ipa *ipa)
+ {
+--- a/drivers/net/ipa/ipa_smp2p.h	2026-12-08 07:21:02.610855255 +0700
++++ b/drivers/net/ipa/ipa_smp2p.h	2026-12-08 07:21:02.611352489 +0700
+@@ -38,6 +38,15 @@
+ void ipa_smp2p_irq_disable_setup(struct ipa *ipa);
+ 
+ /**
++ * ipa_smp2p_irq_enable_setup() - Re-arm the "setup ready" interrupt
++ * @ipa:	IPA pointer
++ *
++ * Lift the mask set by ipa_smp2p_irq_disable_setup() now that the modem
++ * has gone down and will come back and announce GSI ready again.
++ */
++void ipa_smp2p_irq_enable_setup(struct ipa *ipa);
++
++/**
+  * ipa_smp2p_notify_reset() - Reset modem notification state
+  * @ipa:	IPA pointer
+  *

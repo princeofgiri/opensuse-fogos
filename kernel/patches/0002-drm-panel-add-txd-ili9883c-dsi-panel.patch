@@ -1,0 +1,44 @@
+From: Prince of Giri <fogos@example.com>
+Date: Tue, 20 Oct 2026 15:31:00 +0700
+Subject: [PATCH 2/2] drm/panel: add Kconfig and Makefile entries for Motorola TXD ILI9883C DSI panel
+
+---
+ drivers/gpu/drm/panel/Kconfig  | 10 ++++++++++
+ drivers/gpu/drm/panel/Makefile |  1 +
+ 2 files changed, 11 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 1111111..2222222 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -430,6 +430,16 @@ config DRM_PANEL_ILITEK_ILI9881C
+ 	  Say Y here if you want to enable support for Ilitek ILI9881C-based
+ 	  720x1280 DSI video mode panels.
+ 
++config DRM_PANEL_MOT_TXD_ILI9883C
++	tristate "Motorola TXD ILI9883C DSI video mode panel"
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	help
++	  Say Y here if you want to enable support for TXD ILI9883C-based
++	  720x1600 DSI video mode panels found in the Motorola Moto G34 5G
++	  (fogos).
++
+ config DRM_PANEL_INNOLUX_EJ030NA
+ 	tristate "Innolux EJ030NA 320x480 LCD panel"
+ 	depends on OF
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 3333333..4444444 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -43,6 +43,7 @@ obj-$(CONFIG_DRM_PANEL_ILITEK_IL9322) += panel-ilitek-ili9322.o
+ obj-$(CONFIG_DRM_PANEL_ILITEK_IL9341) += panel-ilitek-ili9341.o
+ obj-$(CONFIG_DRM_PANEL_ILITEK_ILI9881C) += panel-ilitek-ili9881c.o
+ obj-$(CONFIG_DRM_PANEL_ILITEK_ILI9882T) += panel-ilitek-ili9882t.o
++obj-$(CONFIG_DRM_PANEL_MOT_TXD_ILI9883C) += panel-mot-txd-ili9883c.o
+ obj-$(CONFIG_DRM_PANEL_INNOLUX_EJ030NA) += panel-innolux-ej030na.o
+ obj-$(CONFIG_DRM_PANEL_INNOLUX_G070Y2_L01) += panel-innolux-g070y2-l01.o
+ obj-$(CONFIG_DRM_PANEL_INNOLUX_G121I1_L01) += panel-innolux-g121i1-l01.o
+-- 
+2.48.1

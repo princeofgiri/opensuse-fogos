@@ -1,0 +1,187 @@
+#!/bin/bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+ROOTFS_URL="${OPENSUSE_ROOTFS_URL:-https://download.opensuse.org/ports/aarch64/tumbleweed/appliances/openSUSE-Tumbleweed-20261203.aarch64.tar.xz}"
+DL_DIR="$PROJECT_DIR/output/downloads"
+ROOTFS_TAR="$DL_DIR/$(basename "$ROOTFS_URL")"
+ROOTFS_DIR="$PROJECT_DIR/output/rootfs"
+KERNEL_STAGING="$PROJECT_DIR/output/kernel-staging"
+FW_STAGING="$PROJECT_DIR/output/firmware-staging"
+SHIMS_STAGING="$PROJECT_DIR/output/shims-staging"
+
+IMAGE_SIZE_MB="${IMAGE_SIZE_MB:-2048}"
+RAW_IMG="$PROJECT_DIR/output/userdata_raw.img"
+SPARSE_IMG="$PROJECT_DIR/output/userdata.img"
+ROOT_UUID_FILE="$PROJECT_DIR/output/rootfs.uuid"
+
+FOGOS_USER="${FOGOS_USER:-symbiot}"
+FOGOS_PASS="${FOGOS_PASS:-1}"
+
+if [ "$EUID" -ne 0 ]; then
+    echo "[ERROR] build-rootfs.sh must run as root (for tar device nodes, chroot, and mkfs.ext4 ownership)." >&2
+    echo "Run: sudo $0 $*" >&2
+    exit 1
+fi
+
+find_qemu() {
+    for p in \
+        "/usr/bin/qemu-aarch64-static" \
+        "$PROJECT_DIR/tools/bin/qemu-aarch64-static" \
+        "$(command -v qemu-aarch64-static 2>/dev/null || true)"; do
+        if [ -n "$p" ] && [ -s "$p" ] && [ -x "$p" ]; then
+            echo "$p"
+            return 0
+        fi
+    done
+    return 1
+}
+
+QEMU_BIN="$(find_qemu || true)"
+if [ -z "$QEMU_BIN" ]; then
+    echo "[ERROR] No valid qemu-aarch64-static binary found." >&2
+    echo "Install it on Manjaro/Arch with: sudo pacman -S qemu-user-static qemu-user-static-binfmt" >&2
+    echo "Or place a static x86_64->aarch64 binary at $PROJECT_DIR/tools/bin/qemu-aarch64-static" >&2
+    exit 1
+fi
+
+mkdir -p "$DL_DIR"
+if [ ! -f "$ROOTFS_TAR" ]; then
+    echo "[*] Downloading openSUSE Tumbleweed ARM JeOS aarch64 rootfs..."
+    curl -fL --retry 3 -o "$ROOTFS_TAR.part" "$ROOTFS_URL"
+    mv "$ROOTFS_TAR.part" "$ROOTFS_TAR"
+fi
+
+if [ ! -d "$KERNEL_STAGING/usr/lib/modules" ]; then
+    echo "[ERROR] Kernel staging missing in $KERNEL_STAGING. Run scripts/build-kernel.sh first." >&2
+    exit 1
+fi
+
+echo "[*] Extracting openSUSE JeOS rootfs to $ROOTFS_DIR..."
+rm -rf "$ROOTFS_DIR"
+mkdir -p "$ROOTFS_DIR"
+tar -xpf "$ROOTFS_TAR" -C "$ROOTFS_DIR" --numeric-owner
+
+echo "[*] Installing kernel modules, firmware, udev rules, systemd units, and shims..."
+mkdir -p "$ROOTFS_DIR/usr/lib/modules" "$ROOTFS_DIR/usr/lib/firmware" \
+    "$ROOTFS_DIR/etc/udev/rules.d" "$ROOTFS_DIR/etc/systemd/system" \
+    "$ROOTFS_DIR/usr/libexec/fogos" "$ROOTFS_DIR/usr/bin" "$ROOTFS_DIR/usr/lib64"
+
+cp -a "$KERNEL_STAGING/usr/lib/modules/"* "$ROOTFS_DIR/usr/lib/modules/"
+if [ -d "$FW_STAGING/usr/lib/firmware" ]; then
+    cp -a "$FW_STAGING/usr/lib/firmware/"* "$ROOTFS_DIR/usr/lib/firmware/"
+fi
+# Compatibility symlink for /lib/firmware if not usrmerged
+if [ ! -e "$ROOTFS_DIR/lib/firmware" ] && [ -d "$ROOTFS_DIR/lib" ]; then
+    ln -s ../usr/lib/firmware "$ROOTFS_DIR/lib/firmware"
+fi
+
+cp -a "$PROJECT_DIR/device/udev/"*.rules "$ROOTFS_DIR/etc/udev/rules.d/"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-early-init.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-early-init.sh"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-usb-gadget.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-usb-gadget.sh"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-early-init.service" "$ROOTFS_DIR/etc/systemd/system/fogos-early-init.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-usb-gadget.service" "$ROOTFS_DIR/etc/systemd/system/fogos-usb-gadget.service"
+
+if [ -d "$SHIMS_STAGING/usr/bin" ]; then
+    cp -a "$SHIMS_STAGING/usr/bin/"* "$ROOTFS_DIR/usr/bin/" 2>/dev/null || true
+fi
+if [ -d "$SHIMS_STAGING/usr/lib64" ]; then
+    cp -a "$SHIMS_STAGING/usr/lib64/"* "$ROOTFS_DIR/usr/lib64/" 2>/dev/null || true
+fi
+
+# Generate deterministic or fresh UUID for /etc/fstab and ext4 filesystem
+ROOT_UUID="$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid)"
+echo "$ROOT_UUID" > "$ROOT_UUID_FILE"
+
+cat > "$ROOTFS_DIR/etc/fstab" <<EOF
+/dev/sde26  /  ext4  defaults,relatime  0  1
+EOF
+echo "opensuse-fogos" > "$ROOTFS_DIR/etc/hostname"
+
+# Prepare QEMU chroot
+install -Dm755 "$QEMU_BIN" "$ROOTFS_DIR/usr/bin/qemu-aarch64-static"
+cp -L /etc/resolv.conf "$ROOTFS_DIR/etc/resolv.conf.fogos-tmp" || true
+if [ -e "$ROOTFS_DIR/etc/resolv.conf" ] && [ ! -L "$ROOTFS_DIR/etc/resolv.conf" ]; then
+    mv "$ROOTFS_DIR/etc/resolv.conf" "$ROOTFS_DIR/etc/resolv.conf.orig"
+fi
+[ -f "$ROOTFS_DIR/etc/resolv.conf.fogos-tmp" ] && mv "$ROOTFS_DIR/etc/resolv.conf.fogos-tmp" "$ROOTFS_DIR/etc/resolv.conf"
+
+mkdir -p "$ROOTFS_DIR/proc" "$ROOTFS_DIR/sys" "$ROOTFS_DIR/dev" "$ROOTFS_DIR/dev/pts" "$ROOTFS_DIR/run" "$ROOTFS_DIR/tmp"
+chmod 1777 "$ROOTFS_DIR/tmp"
+mount --bind /proc "$ROOTFS_DIR/proc"
+mount --bind /sys "$ROOTFS_DIR/sys"
+mount --bind /dev "$ROOTFS_DIR/dev"
+mount -t devpts devpts "$ROOTFS_DIR/dev/pts"
+
+cleanup_chroot() {
+    umount "$ROOTFS_DIR/dev/pts" 2>/dev/null || true
+    umount "$ROOTFS_DIR/dev" 2>/dev/null || true
+    umount "$ROOTFS_DIR/sys" 2>/dev/null || true
+    umount "$ROOTFS_DIR/proc" 2>/dev/null || true
+    if [ -e "$ROOTFS_DIR/etc/resolv.conf.orig" ]; then
+        mv -f "$ROOTFS_DIR/etc/resolv.conf.orig" "$ROOTFS_DIR/etc/resolv.conf"
+    fi
+    rm -f "$ROOTFS_DIR/usr/bin/qemu-aarch64-static"
+}
+trap cleanup_chroot EXIT
+
+KREL="$(cat "$KERNEL_STAGING/kernel.release")"
+
+echo "[*] Running openSUSE aarch64 chroot configuration (QEMU)..."
+chroot "$ROOTFS_DIR" /usr/bin/qemu-aarch64-static /bin/bash -euo pipefail -c "
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+if [ '${OFFLINE:-0}' != '1' ]; then
+    zypper --non-interactive --gpg-auto-import-keys refresh
+    zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static
+fi
+
+getent group wheel >/dev/null || groupadd -r wheel
+if ! id -u '$FOGOS_USER' >/dev/null 2>&1; then
+    useradd -m -G wheel,video,render,input,audio -s /bin/bash '$FOGOS_USER'
+fi
+echo 'root:$FOGOS_PASS' | chpasswd
+echo '$FOGOS_USER:$FOGOS_PASS' | chpasswd
+
+mkdir -p /etc/sudoers.d
+echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
+chmod 0440 /etc/sudoers.d/wheel
+
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/99-fogos.conf <<'SSHEOF'
+PasswordAuthentication yes
+KbdInteractiveAuthentication yes
+PermitRootLogin yes
+SSHEOF
+
+depmod -a '$KREL'
+
+systemctl enable sshd.service
+systemctl enable fogos-early-init.service
+systemctl enable fogos-usb-gadget.service
+"
+
+# Copy out busybox binary if present for initramfs builder
+if [ -x "$ROOTFS_DIR/usr/bin/busybox-static" ]; then
+    install -Dm755 "$ROOTFS_DIR/usr/bin/busybox-static" "$PROJECT_DIR/output/busybox-aarch64"
+elif [ -x "$ROOTFS_DIR/usr/bin/busybox" ]; then
+    install -Dm755 "$ROOTFS_DIR/usr/bin/busybox" "$PROJECT_DIR/output/busybox-aarch64"
+fi
+
+cleanup_chroot
+trap - EXIT
+
+echo "[*] Building raw ext4 image ($IMAGE_SIZE_MB MiB, UUID=$ROOT_UUID)..."
+rm -f "$RAW_IMG" "$SPARSE_IMG"
+truncate -s "${IMAGE_SIZE_MB}M" "$RAW_IMG"
+mkfs.ext4 -F -L "openSUSE_root" -U "$ROOT_UUID" -d "$ROOTFS_DIR" "$RAW_IMG"
+
+echo "[*] Converting to Android sparse image..."
+img2simg "$RAW_IMG" "$SPARSE_IMG"
+
+echo "[+] Rootfs ready:"
+echo "    UUID   : $ROOT_UUID"
+echo "    Raw    : $RAW_IMG"
+echo "    Sparse : $SPARSE_IMG"

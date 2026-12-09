@@ -1,0 +1,30 @@
+From: Prince of Giri <fogos@example.com>
+Date: Tue, 27 Oct 2026 18:11:00 +0700
+Subject: [PATCH] input/touchscreen: add Kconfig and Makefile entries for Motorola ILITEK V3 TDDI
+
+---
+ drivers/input/touchscreen/Kconfig  | 2 ++
+ drivers/input/touchscreen/Makefile | 1 +
+ 2 files changed, 3 insertions(+)
+
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -479,6 +479,8 @@ config TOUCHSCREEN_ILITEK
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called ilitek_ts_i2c.
+ 
++source "drivers/input/touchscreen/ilitek_v3_mmi/Kconfig"
++
+ config TOUCHSCREEN_IPROC
+ 	tristate "IPROC touch panel driver support"
+ 	depends on ARCH_BCM_IPROC || COMPILE_TEST
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -51,6 +51,7 @@ obj-$(CONFIG_TOUCHSCREEN_HIDEEP)	+= hideep.o
+ obj-$(CONFIG_TOUCHSCREEN_HYNITRON_CSTXXX)	+= hynitron_cstxxx.o
+ obj-$(CONFIG_TOUCHSCREEN_ILI210X)	+= ili210x.o
+ obj-$(CONFIG_TOUCHSCREEN_ILITEK)	+= ilitek_ts_i2c.o
++obj-$(CONFIG_TOUCHSCREEN_ILITEK_V3_MMI)	+= ilitek_v3_mmi/
+ obj-$(CONFIG_TOUCHSCREEN_IMAGIS)	+= imagis.o
+ obj-$(CONFIG_TOUCHSCREEN_IMX6UL_TSC)	+= imx6ul_tsc.o
+ obj-$(CONFIG_TOUCHSCREEN_INEXIO)	+= inexio.o

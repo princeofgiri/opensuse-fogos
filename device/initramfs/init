@@ -1,0 +1,160 @@
+#!/bin/busybox sh
+# Minimal initramfs for Motorola Moto G34 5G (fogos) -> openSUSE systemd rootfs
+
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+/bin/busybox --install -s /bin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /run /sys/kernel/config /sysroot
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t configfs configfs /sys/kernel/config 2>/dev/null || true
+
+# Redirect stdout/stderr to kmsg (and log helper to tty0)
+exec >/dev/kmsg 2>&1 || true
+log() {
+    echo "$*"
+    [ -c /dev/tty0 ] && echo "$*" > /dev/tty0 2>/dev/null || true
+}
+log "[opensuse-fogos-init] Stage 1 initramfs starting"
+
+ROOT_SPEC="PARTLABEL=userdata"
+DEBUG_SHELL="0"
+USB_MASS="0"
+
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        root=*) ROOT_SPEC="${arg#root=}" ;;
+        fogos.debug=1) DEBUG_SHELL="1" ;;
+        fogos.usbmass=1) USB_MASS="1" ;;
+    esac
+done
+
+setup_usb_debug() {
+    G="/sys/kernel/config/usb_gadget/g1"
+    UDC=""
+    for _ in $(seq 1 40); do
+        UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
+        [ -n "$UDC" ] && break
+        sleep 0.25
+    done
+    if [ -z "$UDC" ]; then
+        log "[opensuse-fogos-init] ERROR: No USB UDC appeared in /sys/class/udc"
+        return 1
+    fi
+    log "[opensuse-fogos-init] Setting up USB gadget on UDC=$UDC (USB_MASS=$USB_MASS)"
+    mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409"
+    echo "0x18D1" > "$G/idVendor"
+    echo "0xD001" > "$G/idProduct"
+    echo "Motorola" > "$G/strings/0x409/manufacturer"
+    echo "opensuse-fogos-init" > "$G/strings/0x409/serialnumber"
+    echo "Moto G34 5G Initramfs" > "$G/strings/0x409/product"
+    echo "Debug" > "$G/configs/c.1/strings/0x409/configuration"
+
+    FUNC="ncm.usb0"
+    mkdir -p "$G/functions/$FUNC" 2>/dev/null || {
+        FUNC="rndis.usb0"
+        mkdir -p "$G/functions/$FUNC" 2>/dev/null || true
+    }
+    [ -d "$G/functions/$FUNC" ] && ln -sf "$G/functions/$FUNC" "$G/configs/c.1/$FUNC"
+
+    if [ "$USB_MASS" = "1" ] && [ -b /dev/sde26 ]; then
+        mkdir -p "$G/functions/mass_storage.0/lun.0"
+        echo 1 > "$G/functions/mass_storage.0/lun.0/removable"
+        echo 0 > "$G/functions/mass_storage.0/lun.0/ro" 2>/dev/null || true
+        echo /dev/sde26 > "$G/functions/mass_storage.0/lun.0/file"
+        ln -sf "$G/functions/mass_storage.0" "$G/configs/c.1/mass_storage.0"
+    fi
+
+    echo "$UDC" > "$G/UDC"
+    log "[opensuse-fogos-init] UDC bound: $(cat "$G/UDC" 2>/dev/null || true)"
+    for _ in $(seq 1 20); do
+        for iface in usb0 usb1 eth0; do
+            if [ -d "/sys/class/net/$iface" ]; then
+                ifconfig "$iface" 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || \
+                    ip addr add 172.16.42.1/24 dev "$iface" 2>/dev/null
+                ip link set "$iface" up 2>/dev/null || true
+                log "[opensuse-fogos-init] USB net $iface up at 172.16.42.1"
+                break 2
+            fi
+        done
+        sleep 0.25
+    done
+    nc -lk -s 172.16.42.1 -p 23 -e /bin/sh 2>/dev/null &
+}
+
+drop_to_shell() {
+    log "[opensuse-fogos-init] Dropping to debug shell on 172.16.42.1:23"
+    setup_usb_debug || true
+    while true; do
+        if [ -c /dev/tty0 ]; then
+            /bin/sh </dev/tty0 >/dev/tty0 2>&1
+        else
+            /bin/sh
+        fi
+        sleep 1
+    done
+}
+
+# Wait for UFS /dev/sde26 or root device (up to 15s)
+ROOT_DEV=""
+for _ in $(seq 1 150); do
+    mdev -s 2>/dev/null || true
+    if [ "$USB_MASS" = "1" ]; then
+        [ -b /dev/sde26 ] && { ROOT_DEV="/dev/sde26"; break; }
+    else
+        case "$ROOT_SPEC" in
+            PARTLABEL=*)
+                lbl="${ROOT_SPEC#PARTLABEL=}"
+                if [ -b "/dev/disk/by-partlabel/$lbl" ]; then
+                    ROOT_DEV="/dev/disk/by-partlabel/$lbl"
+                elif [ "$lbl" = "userdata" ] && [ -b /dev/sde26 ]; then
+                    ROOT_DEV="/dev/sde26"
+                fi
+                ;;
+            UUID=*)
+                ROOT_DEV="$(findfs "$ROOT_SPEC" 2>/dev/null || true)"
+                ;;
+            /dev/*)
+                [ -b "$ROOT_SPEC" ] && ROOT_DEV="$ROOT_SPEC"
+                ;;
+        esac
+        [ -n "$ROOT_DEV" ] && break
+    fi
+    sleep 0.1
+done
+
+if [ "$USB_MASS" = "1" ] || [ "$DEBUG_SHELL" = "1" ]; then
+    drop_to_shell
+fi
+
+if [ -z "$ROOT_DEV" ]; then
+    echo "[opensuse-fogos-init] ERROR: Root device ($ROOT_SPEC) not found!"
+    drop_to_shell
+fi
+
+echo "[opensuse-fogos-init] Mounting $ROOT_DEV -> /sysroot"
+if ! mount -t ext4 -o rw,relatime "$ROOT_DEV" /sysroot; then
+    echo "[opensuse-fogos-init] ERROR: Failed to mount $ROOT_DEV!"
+    drop_to_shell
+fi
+
+INIT_BIN="/sbin/init"
+[ -x "/sysroot/usr/lib/systemd/systemd" ] && [ ! -e "/sysroot/sbin/init" ] && INIT_BIN="/usr/lib/systemd/systemd"
+if [ ! -e "/sysroot$INIT_BIN" ]; then
+    echo "[opensuse-fogos-init] ERROR: $INIT_BIN not found in /sysroot!"
+    umount /sysroot 2>/dev/null || true
+    drop_to_shell
+fi
+
+umount /sys/kernel/config 2>/dev/null || true
+mount --move /dev /sysroot/dev
+mount --move /proc /sysroot/proc
+mount --move /sys /sysroot/sys
+mount --move /run /sysroot/run 2>/dev/null || umount /run 2>/dev/null || true
+
+echo "[opensuse-fogos-init] Switching root to openSUSE ($INIT_BIN)"
+exec switch_root /sysroot "$INIT_BIN"
+drop_to_shell

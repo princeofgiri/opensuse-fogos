@@ -1,0 +1,162 @@
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -181,6 +181,7 @@ struct qcom_swrm_ctrl {
+ 	u32 max_reg;
+ 	const unsigned int *reg_layout;
+ 	void __iomem *mmio;
++	void __iomem *hctl_reg;
+ 	struct reset_control *audio_cgcr;
+ #ifdef CONFIG_DEBUG_FS
+ 	struct dentry *debugfs;
+@@ -826,10 +826,24 @@ static bool swrm_wait_for_frame_gen_enabled(struct qcom_swrm_ctrl *ctrl)
+ 	return false;
+ }
+ 
++static void qcom_swrm_clear_hctl(struct qcom_swrm_ctrl *ctrl)
++{
++	u32 val;
++
++	if (!ctrl->hctl_reg)
++		return;
++	val = readl(ctrl->hctl_reg);
++	val &= ~BIT(1);
++	writel(val, ctrl->hctl_reg);
++	usleep_range(500, 505);
++}
++
+ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ {
+ 	u32 val;
+ 
++	qcom_swrm_clear_hctl(ctrl);
++
+ 	/* Clear Rows and Cols */
+ 	val = FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_ROW_CTRL_BMSK, ctrl->rows_index);
+ 	val |= FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_COL_CTRL_BMSK, ctrl->cols_index);
+@@ -1051,6 +1066,8 @@ static int qcom_swrm_port_enable(struct sdw_bus *bus,
+ 	u32 val;
+ 
+ 	ctrl->reg_read(ctrl, reg, &val);
++	dev_info(ctrl->dev, "port_enable port=%d bank=%d ch_mask=0x%x en=%d\n",
++		 enable_ch->port_num, bank, enable_ch->ch_mask, enable_ch->enable);
+ 
+ 	if (enable_ch->enable)
+ 		val |= (enable_ch->ch_mask << SWRM_DP_PORT_CTRL_EN_CHAN_SHFT);
+@@ -1218,6 +1221,7 @@ static int qcom_swrm_stream_alloc_ports(struct qcom_swrm_ctrl *ctrl,
+ 		}
+ 	}
+ 
++	dev_info(ctrl->dev, "alloc_ports nports=%d\n", nports);
+ 	sdw_stream_add_master(&ctrl->bus, &sconfig, pconfig,
+ 			      nports, stream);
+ out:
+@@ -1483,4 +1487,21 @@ static int swrm_reg_show(struct seq_file *s_file, void *data)
+ 	return 0;
+ }
+ DEFINE_SHOW_ATTRIBUTE(swrm_reg);
++
++static int swrm_reinit_set(void *data, u64 val)
++{
++	struct qcom_swrm_ctrl *ctrl = data;
++
++	reinit_completion(&ctrl->enumeration);
++	ctrl->reg_write(ctrl, SWRM_COMP_SW_RESET, 0x01);
++	usleep_range(100, 105);
++	qcom_swrm_init(ctrl);
++	usleep_range(100, 105);
++	swrm_wait_for_frame_gen_enabled(ctrl);
++	wait_for_completion_timeout(&ctrl->enumeration, msecs_to_jiffies(TIMEOUT_MS));
++	qcom_swrm_get_device_status(ctrl);
++	sdw_handle_slave_status(&ctrl->bus, ctrl->status);
++	return 0;
++}
++DEFINE_DEBUGFS_ATTRIBUTE(swrm_reinit_fops, NULL, swrm_reinit_set, "%llu\n");
+ #endif
+@@ -1545,6 +1555,14 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 
+ 	clk_prepare_enable(ctrl->hclk);
+ 
++	if (!of_property_read_u32(dev->of_node, "qcom,swrm-hctl-reg", &val)) {
++		ctrl->hctl_reg = devm_ioremap(dev, val, 4);
++		if (!ctrl->hctl_reg) {
++			ret = -ENOMEM;
++			goto err_clk;
++		}
++	}
++
+ 	ctrl->dev = dev;
+ 	dev_set_drvdata(&pdev->dev, ctrl);
+ 	mutex_init(&ctrl->port_lock);
+@@ -1631,7 +1671,11 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+ 	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
++	if (ctrl->hctl_reg)
++		pm_runtime_forbid(dev);
+ 
+ #ifdef CONFIG_DEBUG_FS
+ 	ctrl->debugfs = debugfs_create_dir("qualcomm-sdw", ctrl->bus.debugfs);
++	debugfs_create_file("reinit", 0200, ctrl->debugfs, ctrl,
++			    &swrm_reinit_fops);
+ 	debugfs_create_file("qualcomm-registers", 0400, ctrl->debugfs, ctrl,
+@@ -1686,6 +1706,7 @@ static int __maybe_unused swrm_runtime_resume(struct device *dev)
+ 		sdw_handle_slave_status(&ctrl->bus, ctrl->status);
+ 	} else {
+ 		reset_control_reset(ctrl->audio_cgcr);
++		qcom_swrm_clear_hctl(ctrl);
+ 
+ 		if (ctrl->version == SWRM_VERSION_1_7_0) {
+ 			ctrl->reg_write(ctrl, SWRM_LINK_MANAGER_EE, SWRM_EE_CPU);
+--- a/sound/soc/codecs/lpass-rx-macro.c
++++ b/sound/soc/codecs/lpass-rx-macro.c
+@@ -661,6 +661,7 @@ struct rx_macro {
+ 	struct lpass_macro *pds;
+ 	struct regmap *regmap;
+ 	struct clk *mclk;
++	void __iomem *mclk_muxsel;
+ 	struct clk *npl;
+ 	struct clk *macro;
+ 	struct clk *dcodec;
+@@ -3677,6 +3678,9 @@ static int swclk_gate_enable(struct clk_hw *hw)
+ 		return ret;
+ 	}
+ 
++	if (rx->mclk_muxsel)
++		writel(0x1, rx->mclk_muxsel);
++
+ 	rx_macro_mclk_enable(rx, true);
+ 
+ 	regmap_update_bits(rx->regmap, CDC_RX_CLK_RST_CTRL_SWR_CONTROL,
+@@ -3808,6 +3812,11 @@ static int rx_macro_probe(struct platform_device *pdev)
+ 	if (IS_ERR(base))
+ 		return PTR_ERR(base);
+ 
++	u32 muxsel_addr;
++
++	if (!of_property_read_u32(dev->of_node, "qcom,rx-mclk-mode-muxsel", &muxsel_addr))
++		rx->mclk_muxsel = devm_ioremap(dev, muxsel_addr, 4);
++
+ 	rx->codec_version = lpass_macro_get_codec_version();
+ 	struct reg_default *reg_defaults __free(kfree) = NULL;
+ 
+--- a/sound/soc/codecs/lpass-va-macro.c
++++ b/sound/soc/codecs/lpass-va-macro.c
+@@ -1632,6 +1632,8 @@ static int va_macro_probe(struct platform_device *pdev)
+ 	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
++	if (va->has_swr_master)
++		pm_runtime_forbid(dev);
+ 
+ 	ret = va_macro_register_fsgen_output(va);
+ 	if (ret)
+--- a/sound/soc/codecs/lpass-tx-macro.c
++++ b/sound/soc/codecs/lpass-tx-macro.c
+@@ -2364,6 +2364,7 @@ static int tx_macro_probe(struct platform_device *pdev)
+ 	pm_runtime_mark_last_busy(dev);
+ 	pm_runtime_set_active(dev);
+ 	pm_runtime_enable(dev);
++	pm_runtime_forbid(dev);
+ 
+ 	ret = tx_macro_register_mclk_output(tx);
+ 	if (ret)

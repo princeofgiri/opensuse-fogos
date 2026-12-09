@@ -1,0 +1,23 @@
+--- a/drivers/remoteproc/qcom_q6v5.c
++++ b/drivers/remoteproc/qcom_q6v5.c
+@@ -253,6 +253,20 @@
+ 	q6v5->dev = &pdev->dev;
+ 	q6v5->crash_reason = crash_reason;
+ 	q6v5->handover = handover;
++
++	if (crash_reason) {
++		size_t len;
++		char *msg;
++
++		msg = qcom_smem_get(QCOM_SMEM_HOST_ANY, crash_reason, &len);
++		if (!IS_ERR(msg) && len > 0 && msg[0])
++			dev_err(&pdev->dev,
++				"crash reason left in SMEM item %d: %.*s\n",
++				crash_reason, (int)min_t(size_t, len, 128), msg);
++		else
++			dev_info(&pdev->dev,
++				 "SMEM item %d empty at probe\n", crash_reason);
++	}
+ 
+ 	init_completion(&q6v5->start_done);
+ 	init_completion(&q6v5->stop_done);

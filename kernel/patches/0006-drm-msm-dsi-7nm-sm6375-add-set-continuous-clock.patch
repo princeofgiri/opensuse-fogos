@@ -1,0 +1,142 @@
+From: Prince of Giri & Nura OS Community <fogos@example.com>
+Subject: [PATCH] drm/msm/dsi/7nm: add continuous clock, regulators, and resync FIFO controls for SM6375
+
+Upstream SM6375 7nm DSI PHY configuration omitted .set_continuous_clock
+and .regulator_data, leaving PHY continuous clock controls unimplemented and
+PLL analog supply unvoted. Add dsi_7nm_set_continuous_clock, 36mA vdds regulator,
+toggle PHY Retime Buffer FIFO (RBUF_CTRL), clear CLK_EN_SEL on D-PHY,
+and force lanes to Stop State (LP-11) during PHY enable, VCO prepare, and link clock on.
+
+--- a/drivers/gpu/drm/msm/dsi/dsi.h
++++ b/drivers/gpu/drm/msm/dsi/dsi.h
+@@ -148,6 +148,7 @@
+ int msm_dsi_phy_pll_restore_state(struct msm_dsi_phy *phy);
+ void msm_dsi_phy_snapshot(struct msm_disp_state *disp_state, struct msm_dsi_phy *phy);
+ bool msm_dsi_phy_set_continuous_clock(struct msm_dsi_phy *phy, bool enable);
++void msm_dsi_phy_toggle_resync_fifo(struct msm_dsi_phy *phy);
+ 
+ #endif /* __DSI_CONNECTOR_H__ */
+ 
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.h
+@@ -20,6 +20,7 @@
+ 	void (*save_pll_state)(struct msm_dsi_phy *phy);
+ 	int (*restore_pll_state)(struct msm_dsi_phy *phy);
+ 	bool (*set_continuous_clock)(struct msm_dsi_phy *phy, bool enable);
++	void (*toggle_resync_fifo)(struct msm_dsi_phy *phy);
+ 	int (*parse_dt_properties)(struct msm_dsi_phy *phy);
+ };
+ 
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
+@@ -834,6 +834,14 @@
+ 	return phy->cfg->ops.set_continuous_clock(phy, enable);
+ }
+ 
++void msm_dsi_phy_toggle_resync_fifo(struct msm_dsi_phy *phy)
++{
++	if (!phy || !phy->cfg->ops.toggle_resync_fifo)
++		return;
++
++	phy->cfg->ops.toggle_resync_fifo(phy);
++}
++
+ void msm_dsi_phy_pll_save_state(struct msm_dsi_phy *phy)
+ {
+ 	if (phy->cfg->ops.save_pll_state) {
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+@@ -390,6 +390,28 @@
+ 	writel(data | BIT(5) | BIT(4), pll->phy->base + REG_DSI_7nm_PHY_CMN_CLK_CFG1);
+ }
+ 
++static void dsi_7nm_toggle_resync_fifo(struct msm_dsi_phy *phy)
++{
++	void __iomem *base = phy->base;
++	u32 data;
++
++	/* 1. Toggle Retime Buffer FIFO */
++	writel(0x00, base + REG_DSI_7nm_PHY_CMN_RBUF_CTRL);
++	wmb();
++	udelay(1);
++	writel(0x01, base + REG_DSI_7nm_PHY_CMN_RBUF_CTRL);
++	wmb();
++	udelay(1);
++
++	/* 2. Reset clk_en_sel bit on CMN_CLK_CFG1 for D-PHY */
++	if (!phy->cphy_mode) {
++		data = readl(base + REG_DSI_7nm_PHY_CMN_CLK_CFG1);
++		data &= ~BIT(4);
++		writel(data, base + REG_DSI_7nm_PHY_CMN_CLK_CFG1);
++		wmb();
++	}
++}
++
+ static void dsi_pll_phy_dig_reset(struct dsi_pll_7nm *pll)
+ {
+ 	/*
+@@ -443,6 +465,11 @@
+ 	if (pll_7nm->slave)
+ 		dsi_pll_enable_global_clk(pll_7nm->slave);
+ 
++	/* Resync Retime Buffer FIFO and reset clk_en_sel after link clocks */
++	dsi_7nm_toggle_resync_fifo(pll_7nm->phy);
++	if (pll_7nm->slave)
++		dsi_7nm_toggle_resync_fifo(pll_7nm->slave->phy);
++
+ error:
+ 	return rc;
+ }
+@@ -1063,6 +1090,16 @@
+ 	/* DSI lane settings */
+ 	dsi_phy_hw_v4_0_lane_settings(phy);
+ 
++	/* Force lanes to stop state (LP-11) */
++	writel(0x1f, base + REG_DSI_7nm_PHY_CMN_LANE_CTRL3);
++	wmb();
++	writel(0x00, base + REG_DSI_7nm_PHY_CMN_LANE_CTRL3);
++	wmb();
++	usleep_range(100, 110);
++
++	/* Resync Retime Buffer FIFO and reset clk_en_sel */
++	dsi_7nm_toggle_resync_fifo(phy);
++
+ 	DBG("DSI%d PHY enabled", phy->id);
+ 
+ 	return 0;
+@@ -1079,6 +1116,10 @@
+ 	else
+ 		data &= ~(BIT(5) | BIT(6));
+ 	writel(data, base + REG_DSI_7nm_PHY_CMN_LANE_CTRL1);
++	wmb();
++
++	/* Resync Retime Buffer FIFO and reset clk_en_sel */
++	dsi_7nm_toggle_resync_fifo(phy);
+ 
+ 	return enable;
+ }
+@@ -1150,6 +1191,7 @@
+ 		.save_pll_state = dsi_7nm_pll_save_state,
+ 		.restore_pll_state = dsi_7nm_pll_restore_state,
+ 		.set_continuous_clock = dsi_7nm_set_continuous_clock,
++		.toggle_resync_fifo = dsi_7nm_toggle_resync_fifo,
+ 	},
+ 	.min_pll_rate = 600000000UL,
+ #ifdef CONFIG_64BIT
+@@ -1164,12 +1206,16 @@
+ 
+ const struct msm_dsi_phy_cfg dsi_phy_7nm_6375_cfgs = {
+ 	.has_phy_lane = true,
++	.regulator_data = dsi_phy_7nm_36mA_regulators,
++	.num_regulators = ARRAY_SIZE(dsi_phy_7nm_36mA_regulators),
+ 	.ops = {
+ 		.enable = dsi_7nm_phy_enable,
+ 		.disable = dsi_7nm_phy_disable,
+ 		.pll_init = dsi_pll_7nm_init,
+ 		.save_pll_state = dsi_7nm_pll_save_state,
+ 		.restore_pll_state = dsi_7nm_pll_restore_state,
++		.set_continuous_clock = dsi_7nm_set_continuous_clock,
++		.toggle_resync_fifo = dsi_7nm_toggle_resync_fifo,
+ 	},
+ 	.min_pll_rate = 600000000UL,
+ #ifdef CONFIG_64BIT

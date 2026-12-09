@@ -1,0 +1,19 @@
+From: Prince of Giri & Nura OS Community <fogos@example.com>
+Subject: [PATCH] drm/msm/dpu: enable CTL_TOP group id for SM6375 DPU 6.9
+
+SM6375 features DPU 6.9 where CTL_TOP[31:28] carries group_id to collate CTL paths.
+Leaving mode_sel at 0 groups CTL_0 with group 0, causing it to wait on other
+non-existent CTL paths and trigger vblank and frame done timeouts.
+Enable DPU_CTL_VM_CFG on SM6375 so CTL_DEFAULT_GROUP_ID is set in mode_sel.
+
+--- a/drivers/gpu/drm/msm/disp/dpu1/catalog/dpu_6_9_sm6375.h
++++ b/drivers/gpu/drm/msm/disp/dpu1/catalog/dpu_6_9_sm6375.h
+@@ -30,7 +30,7 @@ static const struct dpu_ctl_cfg sm6375_ctl[] = {
+ 	{
+ 		.name = "ctl_0", .id = CTL_0,
+ 		.base = 0x1000, .len = 0x1dc,
+-		.features = BIT(DPU_CTL_ACTIVE_CFG),
++		.features = BIT(DPU_CTL_ACTIVE_CFG) | BIT(DPU_CTL_VM_CFG),
+ 		.intr_start = DPU_IRQ_IDX(MDP_SSPP_TOP0_INTR2, 9),
+ 	},
+ };

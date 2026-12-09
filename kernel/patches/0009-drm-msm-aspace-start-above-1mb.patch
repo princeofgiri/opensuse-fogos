@@ -1,0 +1,14 @@
+From: Prince of Giri & Nura OS Community <fogos@example.com>
+Subject: [PATCH] drm/msm: start mdp_kms aspace above 0x100000 to satisfy SM6375 SMMU pool
+
+--- a/drivers/gpu/drm/msm/msm_kms.c
++++ b/drivers/gpu/drm/msm/msm_kms.c
+@@ -191,7 +191,7 @@ struct msm_gem_address_space *msm_kms_init_aspace(struct drm_device *dev)
+ 	}
+ 
+ 	aspace = msm_gem_address_space_create(mmu, "mdp_kms",
+-		0x1000, 0x100000000 - 0x1000);
++		0x100000, 0x100000000 - 0x100000);
+ 	if (IS_ERR(aspace)) {
+ 		dev_err(mdp_dev, "aspace create, error %pe\n", aspace);
+ 		mmu->funcs->destroy(mmu);

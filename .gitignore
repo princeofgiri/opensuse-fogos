@@ -1,0 +1,13 @@
+# Build outputs and downloads (never commit tarballs, binaries, or proprietary blobs)
+output/
+tools/bin/
+*.img
+*.tar.xz
+*.tar.gz
+!kernel/ilitek_v3_mmi.tar.gz
+*.cpio.gz
+*.ko
+*.o
+*.so
+*.bak*
+.DS_Store
