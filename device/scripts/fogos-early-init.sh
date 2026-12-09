@@ -16,6 +16,16 @@ if [ -f "$FCC" ]; then
     echo 2500000 > "$FCC" 2>/dev/null || true
 fi
 
+# Ensure Adreno 619 zap shader (qcom/a615_zap.*) is staged from modem_b if absent
+if [ ! -f /usr/lib/firmware/qcom/a615_zap.mdt ] && [ -b /dev/disk/by-partlabel/modem_b ]; then
+    mkdir -p /run/fogos-modem /usr/lib/firmware/qcom
+    if mount -o ro /dev/disk/by-partlabel/modem_b /run/fogos-modem 2>/dev/null; then
+        cp -a /run/fogos-modem/image/a615_zap.* /usr/lib/firmware/qcom/ 2>/dev/null || true
+        umount /run/fogos-modem 2>/dev/null || true
+    fi
+    rmdir /run/fogos-modem 2>/dev/null || true
+fi
+
 # fogos: ilitek probe requires chipone to touch the shared SPI/reset bus first
 modprobe chipone_tddi_v2_mmi 2>/dev/null || true
 sleep 5

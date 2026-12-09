@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare DRM/fbcon before display manager on Motorola fogos
+After=systemd-udev-settle.service fogos-early-init.service
+Before=display-manager.service sddm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/fogos/fogos-display-setup.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target
