@@ -30,3 +30,5 @@
 0035-net-ipa-tear-the-setup-down-when-the-modem-crashes.patch
 0036-arm64-dts-qcom-sm6375-uart-interconnect-paths.patch
 0037-soc-qcom-smem-populate-mmi-unit-info.patch
+0038-asoc-codecs-lpass-rx-macro-dt-mclk-rate.patch
+0039-soundwire-qcom-dt-frame-shape.patch

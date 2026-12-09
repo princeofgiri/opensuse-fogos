@@ -1,0 +1,68 @@
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1529,6 +1529,7 @@
+ 	const struct qcom_swrm_data *data;
+ 	int ret;
+ 	u32 val;
++	u32 rows, cols;
+ 
+ 	ctrl = devm_kzalloc(dev, sizeof(*ctrl), GFP_KERNEL);
+ 	if (!ctrl)
+@@ -1537,8 +1538,12 @@
+ 	data = of_device_get_match_data(dev);
+ 	ctrl->max_reg = data->max_reg;
+ 	ctrl->reg_layout = data->reg_layout;
+-	ctrl->rows_index = sdw_find_row_index(data->default_rows);
+-	ctrl->cols_index = sdw_find_col_index(data->default_cols);
++	rows = data->default_rows;
++	cols = data->default_cols;
++	of_property_read_u32(dev->of_node, "qcom,swr-frame-rows", &rows);
++	of_property_read_u32(dev->of_node, "qcom,swr-frame-cols", &cols);
++	ctrl->rows_index = sdw_find_row_index(rows);
++	ctrl->cols_index = sdw_find_col_index(cols);
+ #if IS_REACHABLE(CONFIG_SLIMBUS)
+ 	if (dev->parent->bus == &slimbus_bus) {
+ #else
+@@ -1606,8 +1611,8 @@
+ 	params = &ctrl->bus.params;
+ 	params->max_dr_freq = DEFAULT_CLK_FREQ;
+ 	params->curr_dr_freq = DEFAULT_CLK_FREQ;
+-	params->col = data->default_cols;
+-	params->row = data->default_rows;
++	params->col = cols;
++	params->row = rows;
+ 	ctrl->reg_read(ctrl, SWRM_MCP_STATUS, &val);
+ 	params->curr_bank = val & SWRM_MCP_STATUS_BANK_NUM_MASK;
+ 	params->next_bank = !params->curr_bank;
+@@ -1617,8 +1622,8 @@
+ 	prop->num_clk_gears = 0;
+ 	prop->num_clk_freq = MAX_FREQ_NUM;
+ 	prop->clk_freq = &qcom_swrm_freq_tbl[0];
+-	prop->default_col = data->default_cols;
+-	prop->default_row = data->default_rows;
++	prop->default_col = cols;
++	prop->default_row = rows;
+ 
+ 	ctrl->reg_read(ctrl, SWRM_COMP_HW_VERSION, &ctrl->version);
+ 
+--- a/Documentation/devicetree/bindings/soundwire/qcom,soundwire.yaml
++++ b/Documentation/devicetree/bindings/soundwire/qcom,soundwire.yaml
+@@ -209,6 +209,18 @@
+   label:
+     maxItems: 1
+ 
++  qcom,swr-frame-rows:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    description:
++      Number of rows in the SoundWire frame. When not specified, the
++      controller default for the compatible is used.
++
++  qcom,swr-frame-cols:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    description:
++      Number of columns in the SoundWire frame. When not specified, the
++      controller default for the compatible is used.
++
+ required:
+   - compatible
+   - reg

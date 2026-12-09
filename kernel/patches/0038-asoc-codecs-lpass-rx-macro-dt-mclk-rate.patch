@@ -1,0 +1,39 @@
+--- a/sound/soc/codecs/lpass-rx-macro.c
++++ b/sound/soc/codecs/lpass-rx-macro.c
+@@ -3771,6 +3771,7 @@
+ 	struct rx_macro *rx;
+ 	void __iomem *base;
+ 	int ret, def_count;
++	u32 mclk_freq;
+ 
+ 	flags = (kernel_ulong_t)device_get_match_data(dev);
+ 
+@@ -3873,8 +3874,11 @@
+ 	rx->dev = dev;
+ 
+ 	/* set MCLK and NPL rates */
+-	clk_set_rate(rx->mclk, MCLK_FREQ);
+-	clk_set_rate(rx->npl, MCLK_FREQ);
++	if (of_property_read_u32(dev->of_node, "qcom,cdc-mclk-clk-rate",
++				 &mclk_freq))
++		mclk_freq = MCLK_FREQ;
++	clk_set_rate(rx->mclk, mclk_freq);
++	clk_set_rate(rx->npl, mclk_freq);
+ 
+ 	ret = clk_prepare_enable(rx->macro);
+ 	if (ret)
+--- a/Documentation/devicetree/bindings/sound/qcom,lpass-rx-macro.yaml
++++ b/Documentation/devicetree/bindings/sound/qcom,lpass-rx-macro.yaml
+@@ -44,6 +44,12 @@
+   clock-output-names:
+     maxItems: 1
+ 
++  qcom,cdc-mclk-clk-rate:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    description:
++      MCLK rate in Hz supplied to the codec. Defaults to 19.2 MHz when
++      not specified.
++
+   power-domains:
+     maxItems: 2
+ 

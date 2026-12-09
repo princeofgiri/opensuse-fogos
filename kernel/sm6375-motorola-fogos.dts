@@ -1212,6 +1212,9 @@
 		compatible = "qcom,sm8250-lpass-rx-macro";
 		reg = <0 0x0a600000 0 0x1000>;
 		qcom,rx-mclk-mode-muxsel = <0x0a5640d8>;
+		/* WCD937x needs 12.288 MHz on its MCLK pin for the 48 kHz
+		 * family: lpass-rx-mclk is derived as NPL / 2. */
+		qcom,cdc-mclk-clk-rate = <24576000>;
 		clocks = <&q6afecc LPASS_CLK_ID_RX_CORE_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>,
 			 <&q6afecc LPASS_CLK_ID_RX_CORE_NPL_MCLK LPASS_CLK_ATTRIBUTE_COUPLE_NO>,
 			 <&vamacro>;
@@ -1225,6 +1228,9 @@
 		reg = <0 0x0a610000 0 0x2000>;
 		compatible = "qcom,soundwire-v1.6.0";
 		qcom,swrm-hctl-reg = <0x0a6a9098>;
+		/* 12.288 MHz bus clock -> 96 kHz frame rate (48 kHz * 2) */
+		qcom,swr-frame-rows = <64>;
+		qcom,swr-frame-cols = <2>;
 		interrupts = <GIC_SPI 297 IRQ_TYPE_LEVEL_HIGH>;
 		clocks = <&rxmacro>;
 		clock-names = "iface";
