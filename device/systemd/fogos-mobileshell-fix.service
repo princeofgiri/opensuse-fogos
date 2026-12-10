@@ -1,8 +1,8 @@
 [Unit]
-Description=Fix duplicate cellular icon in Plasma Mobile status bar on Motorola fogos
+Description=Apply Plasma Mobile status bar fixes on Motorola fogos
 After=local-fs.target
 Before=display-manager.service sddm.service
-ConditionPathExists=/usr/lib64/qt6/qml/org/kde/plasma/private/mobileshell/SignalStrengthIndicator.qml
+ConditionPathExists=/usr/lib64/qt6/qml/org/kde/plasma/private/mobileshell/qmldir
 
 [Service]
 Type=oneshot

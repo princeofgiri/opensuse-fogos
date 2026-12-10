@@ -1,5 +1,7 @@
 #!/bin/bash
-# Fix the duplicate cellular icon in the Plasma Mobile status bar.
+# Plasma Mobile status bar fixes for the Motorola Moto G34 5G (fogos).
+#
+# 1. Duplicate cellular icon
 #
 # plasma6-mobile 6.8.3 ships SignalStrengthIndicator.qml with an undefined
 # `wirelessStatus` reference in the signal icon visibility binding:
@@ -15,36 +17,164 @@
 # network-wireless-hotspot when a hotspot is active, which makes
 # isInternetIndicatorMobileData false.  Drop the broken clause.
 #
+# 2. Mobile technology label
+#
+# Add a small text label next to the Internet indicator showing the current
+# mobile access technology (5G, LTE, H+, 3G, E, G) whenever the active
+# Internet connection is mobile data.  The label disappears when Wi-Fi (or
+# any other connection type) is the primary connection, and while the modem
+# is merely available but not connected.
+#
+# 3. Embedded QML shadowing
+#
 # The module's qmldir has `prefer :/org/kde/plasma/private/mobileshell/`, so
-# plasmashell loads the QML embedded in libmobileshellplugin.so.  Remove that
-# line so the patched on-disk file is used instead.
+# plasmashell loads the QML embedded in libmobileshellplugin.so and ignores
+# the files patched above.  Remove that line so the on-disk files are used.
 set -euo pipefail
 
 MODDIR="${FOGOS_MOBILESHELL_QMLDIR:-/usr/lib64/qt6/qml/org/kde/plasma/private/mobileshell}"
-QML="$MODDIR/SignalStrengthIndicator.qml"
+SIGNAL_QML="$MODDIR/SignalStrengthIndicator.qml"
+STATUS_QML="$MODDIR/StatusBar.qml"
 QMLDIR="$MODDIR/qmldir"
 
 BAD_LINE='visible: (!isInternetIndicatorMobileData || wirelessStatus.hotspotSSID.length !== 0) && MobileShell.SignalStrengthInfo.showIndicator'
 GOOD_LINE='visible: !isInternetIndicatorMobileData && MobileShell.SignalStrengthInfo.showIndicator'
 
-[ -f "$QML" ] || exit 0
+TECH_MARKER='// fogos: mobile technology indicator'
+TECH_IMPORT='import org.kde.plasma.networkmanagement.cellular as Cellular'
+TECH_IMPORT_ANCHOR='import org.kde.plasma.private.mobileshell.state as MobileShellState'
+INTERNET_ANCHOR='MobileShell.InternetIndicator {'
 
-# Nothing to do if this package version does not have the broken binding
-# (for example, after an upstream fix).
-if ! grep -qF "$BAD_LINE" "$QML"; then
-    exit 0
-fi
+changed=0
 
-# Prefer the on-disk QML over the copy embedded in the plugin.
-if [ -f "$QMLDIR" ]; then
+# Prefer the on-disk QML over the copy embedded in the plugin.  Do this
+# unconditionally: the technology label only exists in StatusBar.qml, so the
+# embedded copy would shadow it even when the duplicate-icon binding has
+# already been fixed upstream.
+if [ -f "$QMLDIR" ] && grep -qF 'prefer :/org/kde/plasma/private/mobileshell/' "$QMLDIR"; then
     sed -i '\|^prefer :/org/kde/plasma/private/mobileshell/$|d' "$QMLDIR"
+    changed=1
 fi
 
-sed -i "s#${BAD_LINE//./\\.}#${GOOD_LINE//&/\\&}#" "$QML"
+# 1. Drop the broken hotspot clause from the signal icon visibility binding.
+if [ -f "$SIGNAL_QML" ] && grep -qF "$BAD_LINE" "$SIGNAL_QML"; then
+    sed -i "s#${BAD_LINE//./\\.}#${GOOD_LINE//&/\\&}#" "$SIGNAL_QML"
 
-if grep -qF "$BAD_LINE" "$QML"; then
-    echo "[ERROR] failed to patch $QML" >&2
-    exit 1
+    if grep -qF "$BAD_LINE" "$SIGNAL_QML"; then
+        echo "[ERROR] failed to patch $SIGNAL_QML" >&2
+        exit 1
+    fi
+
+    changed=1
 fi
 
-echo "[+] Plasma Mobile status bar duplicate-icon fix applied"
+# 2. Add the mobile technology label after the Internet indicator.
+if [ -f "$STATUS_QML" ] && ! grep -qF "$TECH_MARKER" "$STATUS_QML"; then
+    if ! grep -qF "$TECH_IMPORT_ANCHOR" "$STATUS_QML" || ! grep -qF "$INTERNET_ANCHOR" "$STATUS_QML"; then
+        echo "[!] $STATUS_QML has an unexpected layout; skipping mobile technology label" >&2
+    else
+        if ! grep -qF "$TECH_IMPORT" "$STATUS_QML"; then
+            sed -i '/^import org\.kde\.plasma\.private\.mobileshell\.state as MobileShellState$/a import org.kde.plasma.networkmanagement.cellular as Cellular' "$STATUS_QML"
+        fi
+
+        TECH_BLOCK="$(mktemp)"
+        TECH_OUT="$(mktemp)"
+        trap 'rm -f "$TECH_BLOCK" "$TECH_OUT"' EXIT
+
+        cat > "$TECH_BLOCK" <<'EOF'
+
+                    // fogos: mobile technology indicator
+                    PlasmaComponents.Label {
+                        id: mobileTechnologyLabel
+                        visible: (internetIndicatorItem.icon || "").startsWith("network-mobile-")
+                                 && internetIndicatorItem.icon !== "network-mobile-available"
+                                 && text.length > 0
+                        text: {
+                            var modem = cellularModemList.primaryModem;
+                            if (!modem || !modem.details) {
+                                return "";
+                            }
+                            var techs = modem.details.accessTechnologies;
+                            if (!techs) {
+                                return "";
+                            }
+                            var best = "";
+                            var bestRank = 0;
+                            for (var i = 0; i < techs.length; ++i) {
+                                var t = String(techs[i]).toUpperCase();
+                                var rank = 0;
+                                var label = "";
+                                if (t.indexOf("5G") !== -1 || t.indexOf("NR") !== -1) {
+                                    rank = 6; label = "5G";
+                                } else if (t.indexOf("LTE") !== -1) {
+                                    rank = 5; label = "LTE";
+                                } else if (t.indexOf("HSPA") !== -1 || t.indexOf("HSDPA") !== -1 || t.indexOf("HSUPA") !== -1) {
+                                    rank = 4; label = "H+";
+                                } else if (t.indexOf("UMTS") !== -1 || t.indexOf("3G") !== -1) {
+                                    rank = 3; label = "3G";
+                                } else if (t.indexOf("EDGE") !== -1) {
+                                    rank = 2; label = "E";
+                                } else if (t.indexOf("GPRS") !== -1 || t.indexOf("GSM") !== -1) {
+                                    rank = 1; label = "G";
+                                }
+                                if (rank > bestRank) {
+                                    bestRank = rank;
+                                    best = label;
+                                }
+                            }
+                            return best;
+                        }
+                        color: Kirigami.Theme.textColor
+                        font.pixelSize: Math.round(root.textPixelSize * 0.9)
+                        Layout.alignment: Qt.AlignVCenter
+
+                        Cellular.CellularModemList {
+                            id: cellularModemList
+                        }
+                    }
+EOF
+
+        # Insert the block right after the closing brace of the
+        # InternetIndicator instance, tracking brace depth so nested braces in
+        # the instance are handled.
+        if ! awk -v block="$TECH_BLOCK" '
+            !inserted && /MobileShell\.InternetIndicator \{/ { in_anchor = 1; depth = 0 }
+            in_anchor {
+                line = $0
+                depth += gsub(/\{/, "", line) - gsub(/\}/, "", line)
+                print
+                if (depth == 0) {
+                    while ((getline blockline < block) > 0) {
+                        print blockline
+                    }
+                    close(block)
+                    in_anchor = 0
+                    inserted = 1
+                }
+                next
+            }
+            { print }
+            END { if (!inserted) exit 42 }
+        ' "$STATUS_QML" > "$TECH_OUT"; then
+            echo "[ERROR] failed to insert mobile technology label into $STATUS_QML" >&2
+            exit 1
+        fi
+
+        cat "$TECH_OUT" > "$STATUS_QML"
+        rm -f "$TECH_BLOCK" "$TECH_OUT"
+        trap - EXIT
+
+        if ! grep -qF "$TECH_MARKER" "$STATUS_QML" || ! grep -qF "$TECH_IMPORT" "$STATUS_QML"; then
+            echo "[ERROR] failed to patch $STATUS_QML" >&2
+            exit 1
+        fi
+
+        changed=1
+    fi
+fi
+
+if [ "$changed" -eq 1 ]; then
+    echo "[+] Plasma Mobile status bar fixes applied"
+else
+    echo "[*] Plasma Mobile status bar already fixed"
+fi
