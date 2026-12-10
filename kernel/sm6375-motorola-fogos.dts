@@ -33,6 +33,10 @@
 	qcom,board-id = <0x00 0x00>;
 	chassis-type = "handset";
 
+	aliases {
+		serial1 = &uart1;
+	};
+
 	/*
 	 * Motorola ABL does not populate the memory node when booting a
 	 * mainline device tree. Declare RAM explicitly (2 GB minimum base).
@@ -1274,20 +1278,23 @@
 		reg = <0 0x0a740000 0 0x2000>;
 		compatible = "qcom,soundwire-v1.6.0";
 		qcom,swrm-hctl-reg = <0x0a7ec100>;
+		/* 19.2 MHz fsgen -> 192 kHz frame rate (48 kHz * 4) */
+		qcom,swr-frame-rows = <50>;
+		qcom,swr-frame-cols = <2>;
 		interrupts = <GIC_SPI 296 IRQ_TYPE_LEVEL_HIGH>;
 		clocks = <&vamacro>;
 		clock-names = "iface";
 		label = "TX";
 		qcom,din-ports = <3>;
 		qcom,dout-ports = <0>;
-		qcom,ports-sinterval-low =	/bits/ 8 <0x01 0x03 0x03>;
-		qcom,ports-offset1 =		/bits/ 8 <0x01 0x00 0x02>;
+		qcom,ports-sinterval-low =	/bits/ 8 <0x03 0x03 0x03>;
+		qcom,ports-offset1 =		/bits/ 8 <0x00 0x01 0x02>;
 		qcom,ports-offset2 =		/bits/ 8 <0x00 0x00 0x00>;
 		qcom,ports-hstart =		/bits/ 8 <0xff 0xff 0xff>;
 		qcom,ports-hstop =		/bits/ 8 <0xff 0xff 0xff>;
 		qcom,ports-word-length =	/bits/ 8 <0xff 0xff 0xff>;
 		qcom,ports-block-pack-mode =	/bits/ 8 <0xff 0xff 0xff>;
-		qcom,ports-lane-control =	/bits/ 8 <0x00 0x00 0x00>;
+		qcom,ports-lane-control =	/bits/ 8 <0x01 0x00 0x00>;
 		qcom,ports-block-group-count =	/bits/ 8 <0xff 0xff 0xff>;
 		#sound-dai-cells = <1>;
 		#address-cells = <2>;
@@ -1330,6 +1337,11 @@
 			"IN1_HPHL", "HPHL_OUT",
 			"IN2_HPHR", "HPHR_OUT",
 			"IN3_AUX", "AUX_OUT",
+			"AMIC1", "MIC BIAS1",
+			"AMIC2", "MIC BIAS2",
+			"AMIC3", "MIC BIAS3",
+			"TX SWR_ADC0", "ADC1_OUTPUT",
+			"TX SWR_ADC1", "ADC2_OUTPUT",
 			"Rcv IN", "EAR",
 			"Spk IN", "AUX";
 		aux-devs = <&fs1815_rcv>, <&fs1815_spk>;
@@ -1399,6 +1411,19 @@
 				sound-dai = <&q6routing>;
 			};
 		};
+
+		wcd-capture-dai-link {
+			link-name = "WCD Capture";
+			cpu {
+				sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>;
+			};
+			codec {
+				sound-dai = <&wcd937x 1>, <&swr0 0>, <&txmacro 0>;
+			};
+			platform {
+				sound-dai = <&q6routing>;
+			};
+		};
 	};
 };
 
@@ -1440,5 +1465,20 @@
 		compatible = "foursemi,fs1815";
 		reg = <0x35>;
 		sound-name-prefix = "Spk";
+	};
+};
+
+&uart1 {
+	status = "okay";
+
+	bluetooth {
+		compatible = "qcom,wcn3990-bt";
+		vddio-supply = <&pm6125_l9>;
+		vddxo-supply = <&pm6125_l16>;
+		vddrf-supply = <&pm6125_l2>;
+		vddch0-supply = <&pm6125_l23>;
+		swctrl-gpios = <&tlmm 69 GPIO_ACTIVE_HIGH>;
+		max-speed = <3200000>;
+		local-bd-address = [39 90 21 74 07 00];
 	};
 };

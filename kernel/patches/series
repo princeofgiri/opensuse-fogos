@@ -32,3 +32,4 @@
 0037-soc-qcom-smem-populate-mmi-unit-info.patch
 0038-asoc-codecs-lpass-rx-macro-dt-mclk-rate.patch
 0039-soundwire-qcom-dt-frame-shape.patch
+0040-asoc-qcom-q6asm-capture-s16-only.patch

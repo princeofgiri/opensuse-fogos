@@ -1,0 +1,31 @@
+From: Prince of Giri <fogos@example.com>
+Date: Thu, 10 Dec 2026 06:30:00 +0700
+Subject: [PATCH] ASoC: qcom: q6asm: only advertise S16_LE for capture
+
+The Q6ASM DSP writes 24-bit capture samples left-justified in 32-bit
+words, which does not match ALSA's S24_LE layout.  PipeWire negotiates
+S24_LE and gets corrupted samples because it reads the low 24 bits.
+
+Until the 24-bit layout is described correctly, only advertise S16_LE
+for capture.  The DSP handles 16-bit capture correctly and the internal
+microphone works with this format.
+---
+ sound/soc/qcom/qdsp6/q6asm-dai.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -147,8 +147,7 @@
+ 			.rates = (SNDRV_PCM_RATE_8000_48000 |		\
+ 				  SNDRV_PCM_RATE_12000 |		\
+ 				  SNDRV_PCM_RATE_24000),		\
+-			.formats = (SNDRV_PCM_FMTBIT_S16_LE |		\
+-				    SNDRV_PCM_FMTBIT_S24_LE),		\
++			.formats = (SNDRV_PCM_FMTBIT_S16_LE),		\
+ 			.channels_min = 1,				\
+ 			.channels_max = 4,				\
+ 			.rate_min =     8000,				\
+-- 
+2.43.0
+
