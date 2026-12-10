@@ -95,7 +95,9 @@ install -m 0755 "$PROJECT_DIR/device/scripts/fogos-firmware-loader.sh" "$ROOTFS_
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-wifi-modem.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-wifi-modem.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-fsg-mount.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-fsg-mount.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-modem-provision.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-modem-provision.sh"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-mobileshell-fix.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-mobileshell-fix.sh"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-early-init.service" "$ROOTFS_DIR/etc/systemd/system/fogos-early-init.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-mobileshell-fix.service" "$ROOTFS_DIR/etc/systemd/system/fogos-mobileshell-fix.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-usb-gadget.service" "$ROOTFS_DIR/etc/systemd/system/fogos-usb-gadget.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-firmware-loader.service" "$ROOTFS_DIR/etc/systemd/system/fogos-firmware-loader.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-wifi-modem.service" "$ROOTFS_DIR/etc/systemd/system/fogos-wifi-modem.service"
@@ -197,6 +199,7 @@ depmod -a '$KREL'
 systemctl enable sshd.service
 systemctl enable fogos-early-init.service
 systemctl enable fogos-usb-gadget.service
+systemctl enable fogos-mobileshell-fix.service
 "
 
 # Copy out busybox binary if present for initramfs builder
