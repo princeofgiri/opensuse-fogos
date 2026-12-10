@@ -64,9 +64,11 @@ rm -rf "$ROOTFS_DIR"
 mkdir -p "$ROOTFS_DIR"
 tar -xpf "$ROOTFS_TAR" -C "$ROOTFS_DIR" --numeric-owner
 
-echo "[*] Installing kernel modules, firmware, udev rules, systemd units, and shims..."
+echo "[*] Installing kernel modules, firmware, udev rules, modprobe configs, systemd units, and shims..."
 mkdir -p "$ROOTFS_DIR/usr/lib/modules" "$ROOTFS_DIR/usr/lib/firmware" \
-    "$ROOTFS_DIR/etc/udev/rules.d" "$ROOTFS_DIR/etc/systemd/system" \
+    "$ROOTFS_DIR/etc/udev/rules.d" "$ROOTFS_DIR/etc/modprobe.d" \
+    "$ROOTFS_DIR/etc/systemd/system" "$ROOTFS_DIR/etc/systemd/system/pd-mapper.service.d" \
+    "$ROOTFS_DIR/etc/systemd/system/ModemManager.service.d" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d" \
     "$ROOTFS_DIR/usr/libexec/fogos" "$ROOTFS_DIR/usr/bin" "$ROOTFS_DIR/usr/lib64"
 
 cp -a "$KERNEL_STAGING/usr/lib/modules/"* "$ROOTFS_DIR/usr/lib/modules/"
@@ -86,10 +88,22 @@ if [ ! -e "$ROOTFS_DIR/lib/firmware" ] && [ -d "$ROOTFS_DIR/lib" ]; then
 fi
 
 cp -a "$PROJECT_DIR/device/udev/"*.rules "$ROOTFS_DIR/etc/udev/rules.d/"
+install -m 0644 "$PROJECT_DIR/device/modprobe/fogos-qcom.conf" "$ROOTFS_DIR/etc/modprobe.d/fogos-qcom.conf"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-early-init.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-early-init.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-usb-gadget.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-usb-gadget.sh"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-firmware-loader.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-firmware-loader.sh"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-wifi-modem.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-wifi-modem.sh"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-fsg-mount.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-fsg-mount.sh"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-modem-provision.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-modem-provision.sh"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-early-init.service" "$ROOTFS_DIR/etc/systemd/system/fogos-early-init.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-usb-gadget.service" "$ROOTFS_DIR/etc/systemd/system/fogos-usb-gadget.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-firmware-loader.service" "$ROOTFS_DIR/etc/systemd/system/fogos-firmware-loader.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-wifi-modem.service" "$ROOTFS_DIR/etc/systemd/system/fogos-wifi-modem.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/tqftpserv.service" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/rmtfs.service" "$ROOTFS_DIR/etc/systemd/system/rmtfs.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" "$ROOTFS_DIR/etc/systemd/system/pd-mapper.service.d/override.conf"
+install -m 0644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" "$ROOTFS_DIR/etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf"
+install -m 0644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
 
 if [ -d "$PROJECT_DIR/device/alsa/ucm2" ]; then
     mkdir -p "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8250" "$ROOTFS_DIR/usr/share/alsa/ucm2/conf.d/sm8250"
@@ -156,7 +170,8 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
-    zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static
+    zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
+        ModemManager NetworkManager-wwan libqmi-tools
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel

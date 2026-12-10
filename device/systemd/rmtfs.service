@@ -1,0 +1,15 @@
+[Unit]
+Description=Qualcomm Remote Filesystem Service
+After=fogos-firmware-loader.service qrtr-ns.service tqftpserv.service pd-mapper.service
+Requires=fogos-firmware-loader.service
+Wants=qrtr-ns.service tqftpserv.service pd-mapper.service
+Before=fogos-wifi-modem.service NetworkManager.service
+ConditionPathExists=/dev/qcom_rmtfs_mem1
+
+[Service]
+ExecStart=/usr/local/bin/rmtfs -r -P -s
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

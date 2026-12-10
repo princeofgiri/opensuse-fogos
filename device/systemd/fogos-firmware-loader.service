@@ -1,0 +1,15 @@
+[Unit]
+Description=Motorola Moto G34 5G (fogos) Qualcomm firmware loader
+DefaultDependencies=no
+After=systemd-udevd.service local-fs.target
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service
+Before=tqftpserv.service pd-mapper.service rmtfs.service fogos-wifi-modem.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/fogos/fogos-firmware-loader.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

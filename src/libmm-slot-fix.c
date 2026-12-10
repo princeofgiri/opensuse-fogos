@@ -68,7 +68,38 @@ gboolean qmi_indication_uim_slot_status_output_get_physical_slot_status(
     return ret;
 }
 
-/* 2. Fix card status index if 0xFFFF */
+/* 2. Fix card status index if 0xFFFF and app state stuck at DETECTED.
+ * This modem reports the GW primary USIM application as DETECTED even after
+ * the provisioning session is active and PIN1 is disabled. ModemManager
+ * rejects anything that is not READY/PIN-required and eventually gives up
+ * with "Couldn't get SIM lock status after 30 retries". If the card is
+ * present and PIN1 no longer needs verification, report the app as READY. */
+static void fix_app_state(guint16 index_gw_primary, GArray *cards) {
+    guint slot_i = (index_gw_primary & 0xFF00) >> 8;
+    guint app_i  = (index_gw_primary & 0x00FF);
+    QmiMessageUimGetCardStatusOutputCardStatusCardsElement *card;
+    QmiMessageUimGetCardStatusOutputCardStatusCardsElementApplicationsElementV2 *app;
+
+    if (!cards || slot_i >= cards->len || app_i == 0xFF)
+        return;
+    card = &g_array_index (cards, QmiMessageUimGetCardStatusOutputCardStatusCardsElement, slot_i);
+    if (!card->applications || app_i >= card->applications->len)
+        return;
+    app = &g_array_index (card->applications,
+                          QmiMessageUimGetCardStatusOutputCardStatusCardsElementApplicationsElementV2,
+                          app_i);
+
+    if (app->state == QMI_UIM_CARD_APPLICATION_STATE_DETECTED &&
+        (app->type == QMI_UIM_CARD_APPLICATION_TYPE_SIM ||
+         app->type == QMI_UIM_CARD_APPLICATION_TYPE_USIM) &&
+        (app->pin1_state == QMI_UIM_PIN_STATE_DISABLED ||
+         app->pin1_state == QMI_UIM_PIN_STATE_ENABLED_VERIFIED)) {
+        fprintf(stderr, "[libmm-slot-fix] Reporting card %u app %u state READY (was DETECTED, pin1=%d)\n",
+                slot_i, app_i, app->pin1_state);
+        app->state = QMI_UIM_CARD_APPLICATION_STATE_READY;
+    }
+}
+
 static void fix_cards(guint16 *value_card_status_index_gw_primary,
                       guint16 *value_card_status_index_1x_primary,
                       GArray *cards) {
@@ -77,6 +108,8 @@ static void fix_cards(guint16 *value_card_status_index_gw_primary,
         fprintf(stderr, "[libmm-slot-fix] Forcing index_gw_primary to 0x0000 (was 0xFFFF)\n");
         *value_card_status_index_gw_primary = 0;
     }
+    if (value_card_status_index_gw_primary)
+        fix_app_state(*value_card_status_index_gw_primary, cards);
 }
 
 gboolean qmi_message_uim_get_card_status_output_get_card_status(

@@ -1,0 +1,15 @@
+[Unit]
+Description=Qualcomm QRTR TFTP service
+After=fogos-firmware-loader.service qrtr-ns.service
+Requires=fogos-firmware-loader.service
+Wants=qrtr-ns.service
+Before=rmtfs.service fogos-wifi-modem.service
+
+[Service]
+ExecStart=/usr/local/bin/tqftpserv
+Restart=always
+RestartSec=1
+StateDirectory=tqftpserv
+
+[Install]
+WantedBy=multi-user.target

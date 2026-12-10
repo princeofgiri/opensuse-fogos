@@ -29,8 +29,17 @@ if [ -n "${SYSROOT:-}" ] && pkg-config --version >/dev/null 2>&1; then
         "$PROJECT_DIR/src/libmm-slot-fix.c" \
         $(PKG_CONFIG_SYSROOT_DIR="$SYSROOT" PKG_CONFIG_PATH="$SYSROOT/usr/lib64/pkgconfig:$SYSROOT/usr/share/pkgconfig" pkg-config --cflags --libs qmi-glib) -ldl || \
         echo "[!] Skipped libmm-slot-fix.so (install libqmi-devel in rootfs sysroot when bringing up ModemManager)."
+
+    echo "[*] Attempting libmm-netlink-fix.so build against SYSROOT=$SYSROOT..."
+    PKG_CONFIG_SYSROOT_DIR="$SYSROOT" \
+    PKG_CONFIG_PATH="$SYSROOT/usr/lib64/pkgconfig:$SYSROOT/usr/share/pkgconfig" \
+    "$CC" --sysroot="$SYSROOT" -O2 -shared -fPIC \
+        -o "$STAGING/usr/lib64/libmm-netlink-fix.so" \
+        "$PROJECT_DIR/src/libmm-netlink-fix.c" \
+        $(PKG_CONFIG_SYSROOT_DIR="$SYSROOT" PKG_CONFIG_PATH="$SYSROOT/usr/lib64/pkgconfig:$SYSROOT/usr/share/pkgconfig" pkg-config --cflags --libs glib-2.0) -ldl || \
+        echo "[!] Skipped libmm-netlink-fix.so (install glib2-devel in rootfs sysroot when bringing up ModemManager)."
 else
-    echo "[*] Skipping libmm-slot-fix.so for CLI stage (no aarch64 libqmi-glib sysroot set)."
+    echo "[*] Skipping ModemManager shims for CLI stage (no aarch64 sysroot set)."
 fi
 
 echo "[+] C shims staged in $STAGING"

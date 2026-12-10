@@ -1,0 +1,14 @@
+[Unit]
+Description=Motorola Moto G34 5G (fogos) ADSP/CDSP/Modem and Wi-Fi bring-up
+After=fogos-firmware-loader.service qrtr-ns.service tqftpserv.service pd-mapper.service rmtfs.service
+Requires=fogos-firmware-loader.service
+Wants=qrtr-ns.service tqftpserv.service pd-mapper.service rmtfs.service
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/fogos/fogos-wifi-modem.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
