@@ -73,6 +73,13 @@ cp -a "$KERNEL_STAGING/usr/lib/modules/"* "$ROOTFS_DIR/usr/lib/modules/"
 if [ -d "$FW_STAGING/usr/lib/firmware" ]; then
     cp -a "$FW_STAGING/usr/lib/firmware/"* "$ROOTFS_DIR/usr/lib/firmware/"
 fi
+# Device-specific WCN3990 firmware must override the generic qca files.
+if [ -d "$PROJECT_DIR/device/firmware/qca" ]; then
+    install -Dm644 "$PROJECT_DIR/device/firmware/qca/crbtfw21.tlv" \
+        "$ROOTFS_DIR/usr/lib/firmware/updates/qca/crbtfw21.tlv"
+    install -Dm644 "$PROJECT_DIR/device/firmware/qca/crnv21.bin" \
+        "$ROOTFS_DIR/usr/lib/firmware/updates/qca/crnv21.bin"
+fi
 # Compatibility symlink for /lib/firmware if not usrmerged
 if [ ! -e "$ROOTFS_DIR/lib/firmware" ] && [ -d "$ROOTFS_DIR/lib" ]; then
     ln -s ../usr/lib/firmware "$ROOTFS_DIR/lib/firmware"
@@ -83,6 +90,20 @@ install -m 0755 "$PROJECT_DIR/device/scripts/fogos-early-init.sh" "$ROOTFS_DIR/u
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-usb-gadget.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-usb-gadget.sh"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-early-init.service" "$ROOTFS_DIR/etc/systemd/system/fogos-early-init.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-usb-gadget.service" "$ROOTFS_DIR/etc/systemd/system/fogos-usb-gadget.service"
+
+if [ -d "$PROJECT_DIR/device/alsa/ucm2" ]; then
+    mkdir -p "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8250" "$ROOTFS_DIR/usr/share/alsa/ucm2/conf.d/sm8250"
+    install -m 0644 "$PROJECT_DIR/device/alsa/ucm2/Qualcomm/sm8250/Motorola-Moto-G34-5G.conf" \
+        "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8250/Motorola-Moto-G34-5G.conf"
+    install -m 0644 "$PROJECT_DIR/device/alsa/ucm2/Qualcomm/sm8250/HiFi-fogos.conf" \
+        "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8250/HiFi-fogos.conf"
+    ln -sfn ../../Qualcomm/sm8250/Motorola-Moto-G34-5G.conf \
+        "$ROOTFS_DIR/usr/share/alsa/ucm2/conf.d/sm8250/Motorola-Moto-G34-5G.conf"
+fi
+if [ -f "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-audio.conf" ]; then
+    install -Dm644 "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-audio.conf" \
+        "$ROOTFS_DIR/etc/wireplumber/wireplumber.conf.d/51-fogos-audio.conf"
+fi
 
 if [ -d "$SHIMS_STAGING/usr/bin" ]; then
     cp -a "$SHIMS_STAGING/usr/bin/"* "$ROOTFS_DIR/usr/bin/" 2>/dev/null || true
