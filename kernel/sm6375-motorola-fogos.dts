@@ -15,6 +15,7 @@
 #include <dt-bindings/soc/qcom,apr.h>
 #include <dt-bindings/sound/qcom,q6afe.h>
 #include <dt-bindings/sound/qcom,q6asm.h>
+#include <dt-bindings/sound/qcom,q6voice.h>
 #include "sm6375.dtsi"
 #include "pm6125.dtsi"
 #define PMK8350_SID 6
@@ -1057,6 +1058,32 @@
 					#sound-dai-cells = <0>;
 				};
 			};
+
+			q6mvm: service@9 {
+				compatible = "qcom,q6mvm";
+				reg = <APR_SVC_ADSP_MVM>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+				q6voicedai: dais {
+					compatible = "qcom,q6voice-dais";
+					qcom,cvd-v2.3;
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#sound-dai-cells = <1>;
+				};
+			};
+
+			q6cvs: service@a {
+				compatible = "qcom,q6cvs";
+				reg = <APR_SVC_ADSP_CVS>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+			};
+
+			q6cvp: service@b {
+				compatible = "qcom,q6cvp";
+				reg = <APR_SVC_ADSP_CVP>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+			};
 		};
 	};
 };
@@ -1332,7 +1359,7 @@
 		compatible = "qcom,sm8250-sndcard";
 		model = "Motorola-Moto-G34-5G";
 		pinctrl-names = "default";
-		pinctrl-0 = <&mi2s0_active &lpi_i2s1_active &lpi_i2s2_active &fsm_en_active>;
+		pinctrl-0 = <&mi2s0_active &lpi_i2s1_active &lpi_i2s2_active>;
 		audio-routing =
 			"IN1_HPHL", "HPHL_OUT",
 			"IN2_HPHR", "HPHR_OUT",
@@ -1357,6 +1384,13 @@
 			link-name = "MultiMedia2";
 			cpu {
 				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+			};
+		};
+
+		voicemmode1-dai-link {
+			link-name = "VoiceMMode1";
+			cpu {
+				sound-dai = <&q6voicedai VOICEMMODE1>;
 			};
 		};
 
@@ -1435,8 +1469,16 @@
 		bias-disable;
 	};
 
-	fsm_en_active: fsm-en-active-state {
-		pins = "gpio58", "gpio86";
+	fsm_rcv_rst: fsm-rcv-rst-state {
+		pins = "gpio86";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	fsm_spk_rst: fsm-spk-rst-state {
+		pins = "gpio58";
 		function = "gpio";
 		drive-strength = <2>;
 		bias-disable;
@@ -1459,12 +1501,18 @@
 		compatible = "foursemi,fs1815";
 		reg = <0x34>;
 		sound-name-prefix = "Rcv";
+		pinctrl-names = "default";
+		pinctrl-0 = <&fsm_rcv_rst>;
+		fsm,rst-gpio = <&tlmm 86 GPIO_ACTIVE_HIGH>;
 	};
 
 	fs1815_spk: amplifier@35 {
 		compatible = "foursemi,fs1815";
 		reg = <0x35>;
 		sound-name-prefix = "Spk";
+		pinctrl-names = "default";
+		pinctrl-0 = <&fsm_spk_rst>;
+		fsm,rst-gpio = <&tlmm 58 GPIO_ACTIVE_HIGH>;
 	};
 };
 
