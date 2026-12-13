@@ -1,0 +1,10 @@
+[Unit]
+Description=Hostless q6voice PCM stream (%i)
+Documentation=file:///usr/share/alsa/ucm2/Qualcomm/sm8250/VoiceCall-fogos.conf
+After=pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/fogos/fogos-voice-stream %i
+Restart=no
+TimeoutStopSec=2

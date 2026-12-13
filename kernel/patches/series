@@ -33,3 +33,6 @@
 0038-asoc-codecs-lpass-rx-macro-dt-mclk-rate.patch
 0039-soundwire-qcom-dt-frame-shape.patch
 0040-asoc-qcom-q6asm-capture-s16-only.patch
+0041-asoc-qdsp6-add-q6voice.patch
+0042-asoc-codecs-wcd937x-add-clsh-pa-switch.patch
+0043-asoc-add-foursemi-fsm-vendor-driver.patch

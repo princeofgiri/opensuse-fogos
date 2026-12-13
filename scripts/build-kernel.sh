@@ -46,6 +46,8 @@ if [ ! -f "$SRC_DIR/.fogos_prepared" ]; then
     echo "[*] Installing DTS, panel driver, and ilitek_v3_mmi..."
     cp "$PROJECT_DIR/kernel/sm6375-motorola-fogos.dts" "$SRC_DIR/arch/arm64/boot/dts/qcom/"
     cp "$PROJECT_DIR/kernel/panel-mot-txd-ili9883c.c" "$SRC_DIR/drivers/gpu/drm/panel/"
+    mkdir -p "$SRC_DIR/sound/soc/codecs/fsm"
+    cp "$PROJECT_DIR"/kernel/fsm-driver/* "$SRC_DIR/sound/soc/codecs/fsm/"
     tar -xzf "$PROJECT_DIR/kernel/ilitek_v3_mmi.tar.gz" -C "$SRC_DIR/drivers/input/touchscreen/"
 
     if ! grep -q "sm6375-motorola-fogos.dtb" "$SRC_DIR/arch/arm64/boot/dts/qcom/Makefile"; then

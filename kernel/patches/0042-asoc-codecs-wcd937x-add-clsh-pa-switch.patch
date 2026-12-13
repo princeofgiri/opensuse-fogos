@@ -1,0 +1,22 @@
+From: Prince of Giri <fogos@example.com>
+Date: Fri, 11 Dec 2026 11:30:00 +0700
+Subject: [PATCH] ASoC: codecs: wcd937x: add CLSH PA Switch control
+
+The WCD937x class-H output needs the CLSH SoundWire port connected in
+addition to the HPH port.  Current upstream exposes a "CLSH PA Switch"
+mixer control for this; add the same control to 6.12 so UCM sequences
+can enable the class-H DSM channel for earpiece and headphone playback.
+
+Signed-off-by: Prince of Giri <fogos@example.com>
+---
+--- a/sound/soc/codecs/wcd937x.c
++++ b/sound/soc/codecs/wcd937x.c
+@@ -2057,6 +2057,8 @@
+ 		       wcd937x_get_swr_port, wcd937x_set_swr_port),
+ 	SOC_SINGLE_EXT("LO Switch", WCD937X_LO, 0, 1, 0,
+ 		       wcd937x_get_swr_port, wcd937x_set_swr_port),
++	SOC_SINGLE_EXT("CLSH PA Switch", WCD937X_CLSH, 0, 1, 0,
++		       wcd937x_get_swr_port, wcd937x_set_swr_port),
+ 
+ 	SOC_SINGLE_EXT("ADC1 Switch", WCD937X_ADC1, 1, 1, 0,
+ 		       wcd937x_get_swr_port, wcd937x_set_swr_port),
