@@ -50,4 +50,7 @@ for _ in $(seq 1 60); do
 done
 
 qmicli -d qrtr://0 --dms-set-operating-mode=online >/dev/null 2>&1 || true
+
+# 4. Pre-enable NMEA traces on QMI LOC (ModemManager's SetNmeaTypes call times out on SM6375)
+qmicli -d qrtr://0 --loc-set-nmea-types="gga|rmc|gsv|gsa|vtg" >/dev/null 2>&1 || true
 exit 0

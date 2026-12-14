@@ -2,9 +2,15 @@
 
 ## terbuka
 
-- *(Belum ada item prioritas terbuka — audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate, suspend `s2idle` / manajemen daya, dan motor getar/haptics sudah terverifikasi.)*
+- *(Belum ada item prioritas terbuka — audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate, suspend `s2idle` / manajemen daya, motor getar/haptics, dan GPS + GeoClue2 sudah terpasang & terverifikasi.)*
 
 ## selesai
+- [x] **GPS / GNSS (`QMI LOC` + `ModemManager` + `geoclue2`)** (14 Des 2026, `[VERIFIED]`):
+  - **Kekurangan awal**: layanan QMI Location (`service 16`) sudah tersedia di modem, tetapi `geoclue2` belum terpasang di HP (`Unit geoclue.service could not be found`) dan QMI LOC NMEA types default berada di `none` saat boot sementara panggilan `SetNmeaTypes` milik `ModemManager` sering mengalami timeout pada SM6375.
+  - **Perbaikan**:
+    1. Memasang `geoclue2` (`2.8.2-1.2`) di HP (sudah ada di [build-rootfs.sh](scripts/build-rootfs.sh)) dan menambahkan whitelist klien Plasma/KDE di [99-fogos-plasma.conf](device/geoclue/99-fogos-plasma.conf) (disalin ke `/etc/geoclue/conf.d/`).
+    2. Menambahkan `qmicli -d qrtr://0 --loc-set-nmea-types="gga|rmc|gsv|gsa|vtg"` di [fogos-modem-provision.sh](device/scripts/fogos-modem-provision.sh) agar jejak NMEA standar langsung aktif sebelum `ModemManager` berjalan.
+  - **Verifikasi**: `mmcli -m 0 --location-get` menerima sentence `$GPGSV`/`$GLGSV`/`$GAGSV` (mendeteksi satelit GLONASS SNR 28 di dalam ruangan) dan `where-am-i` lewat `geoclue` + `geoclue-demo-agent` sukses mengembalikan koordinat lokasi (`GeoIP`/`3GPP`, serta `ModemGPS` + `Compass` aktif). *(Catatan: fix koordinat satelit penuh `$GPGGA`/`$GPRMC` butuh pengujian di ruang terbuka dengan pandangan langit yang jelas; A-GPS SUPL via `mmcli --location-set-supl-server` gagal indikasi di modem sehingga mengandalkan standalone GNSS + BeaconDB/3GPP GeoClue.)*
 - [x] **Motor Getar / Haptics (`pm7250b` LDO `@5300` + `feedbackd`)** (14 Des 2026, `[VERIFIED]`):
   - **Hardware & DT**: Moto G34 5G (`fogos`) memakai LDO vibrator internal PM7250B pada `pmic@3` (`SPMI SID 3`, `reg = <0x5300>`, tegangan maksimum `3.0 V` / `qcom,vib-ldo-volt-uv = <3000000>`, kompatibel register dengan `qcom,pmi632-vib` di driver mainline `pm8xxx-vibrator.c`).
   - **Perbaikan**:

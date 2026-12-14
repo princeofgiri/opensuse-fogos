@@ -115,6 +115,7 @@ install -m 0644 "$PROJECT_DIR/device/systemd/hexagonrpcd-adsp-sensorspd.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf" "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/sleep.conf.d/99-fogos-sleep.conf" "$ROOTFS_DIR/etc/systemd/sleep.conf.d/99-fogos-sleep.conf"
 install -Dm644 "$PROJECT_DIR/device/display/99-fogos-power.conf" "$ROOTFS_DIR/etc/systemd/logind.conf.d/99-fogos-power.conf"
+install -Dm644 "$PROJECT_DIR/device/geoclue/99-fogos-plasma.conf" "$ROOTFS_DIR/etc/geoclue/conf.d/99-fogos-plasma.conf"
 install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/90-fogos-sensors" "$ROOTFS_DIR/usr/lib/systemd/system-sleep/90-fogos-sensors"
 ln -sfn /run/msm-firmware-loader/dsp "$ROOTFS_DIR/usr/share/qcom/dsp"
 ln -sfn /sys/devices/soc0 "$ROOTFS_DIR/usr/share/qcom/socinfo"
@@ -195,7 +196,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
-        ModemManager NetworkManager-wwan libqmi-tools geoclue2 python3-gobject
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel
