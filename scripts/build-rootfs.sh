@@ -178,7 +178,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
-        ModemManager NetworkManager-wwan libqmi-tools
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel

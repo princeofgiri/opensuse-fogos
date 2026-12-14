@@ -43,7 +43,7 @@
  obj-$(CONFIG_SND_SOC_AW88261)	+=snd-soc-aw88261.o
 --- /dev/null
 +++ b/sound/soc/codecs/fs1815.c
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,259 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FourSemi FS1815 analog-input Class-K audio amplifier driver
@@ -58,6 +58,7 @@
 +#include <sound/soc.h>
 +
 +extern int exfsm_i2c_probe(struct i2c_client *i2c);
++extern void exfsm_i2c_remove(struct i2c_client *i2c);
 +
 +#define FS1815_REG_DEVID	0x01
 +#define FS1815_REG_PLL_STAT	0x0e
@@ -126,22 +127,10 @@
 +static int fs1815_pa_event(struct snd_soc_dapm_widget *w,
 +			   struct snd_kcontrol *kcontrol, int event)
 +{
-+	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
-+	struct fs1815_priv *fs1815 = snd_soc_component_get_drvdata(comp);
-+
-+	switch (event) {
-+	case SND_SOC_DAPM_POST_PMU:
-+		regmap_write(fs1815->regmap, FS1815_REG_SYSCTRL2, 0x008f);
-+		regmap_write(fs1815->regmap, FS1815_REG_SYSCTRL1, 0x0000);
-+		msleep(10);
-+		break;
-+	case SND_SOC_DAPM_PRE_PMD:
-+		regmap_write(fs1815->regmap, FS1815_REG_SYSCTRL1, 0x0001);
-+		regmap_write(fs1815->regmap, FS1815_REG_SYSCTRL2, 0x0000);
-+		msleep(10);
-+		break;
-+	}
-+
++	/*
++	 * fsm_drv owns clientdata and handles power/scene via FSM_Scene &
++	 * FSM_Amp_Switch; do not dereference overwritten drvdata here.
++	 */
 +	return 0;
 +}
 +
@@ -299,12 +288,18 @@
 +};
 +MODULE_DEVICE_TABLE(of, fs1815_of_match);
 +
++static void fs1815_i2c_remove(struct i2c_client *client)
++{
++	exfsm_i2c_remove(client);
++}
++
 +static struct i2c_driver fs1815_i2c_driver = {
 +	.driver = {
 +		.name = "fs1815",
 +		.of_match_table = fs1815_of_match,
 +	},
 +	.probe = fs1815_i2c_probe,
++	.remove = fs1815_i2c_remove,
 +};
 +module_i2c_driver(fs1815_i2c_driver);
 +

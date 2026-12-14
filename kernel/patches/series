@@ -36,3 +36,4 @@
 0041-asoc-qdsp6-add-q6voice.patch
 0042-asoc-codecs-wcd937x-add-clsh-pa-switch.patch
 0043-asoc-add-foursemi-fsm-vendor-driver.patch
+0044-pinctrl-qcom-msm-claim-egpio-ownership-when-present.patch

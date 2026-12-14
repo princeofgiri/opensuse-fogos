@@ -1,0 +1,28 @@
+Trace I2C ke amp 0x34 di Android saat panggilan mulai (earpiece menyala), LineageOS 24.0, bus i2c-2.
+Urutan tulis persis seperti yang dikirim driver Android:
+
+20-00-00
+18-00-00
+(read 0x3f = 0110)
+3f-01-10
+(read 0xbc = 1423)
+bc-14-23
+1f-ca-91          <- unlock
+58-82-7a
+(read 0x59 = 0821)
+59-08-21
+(read 0x19 = 0008)
+19-00-07
+5a-08-41
+1f-00-00          <- lock lagi
+(read 0x14 = 01ca)
+11-00-8f
+10-00-00
+
+Amp 0x35 tidak disentuh sama sekali saat panggilan (hanya 3 baris trace, itu pun baca).
+
+Catatan:
+- Android menulis 0x20 = 0000, bukan 1a32. Bit 15 (8000) lalu muncul sendiri = status chip sudah jalan.
+- Android membaca-register dulu (read-modify-write) untuk 0x3f, 0xbc, 0x59, 0x19.
+- 0xbc ditulis 1423 setelah 0x1f di-unlock dengan ca91.
+- 0x11 dan 0x10 ditulis PALING AKHIR, setelah semua register scene.

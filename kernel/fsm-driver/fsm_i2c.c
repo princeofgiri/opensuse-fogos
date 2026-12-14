@@ -514,7 +514,6 @@ static int fsm_i2c_probe(struct i2c_client *i2c)
         fsm_regmap_i2c_deinit(fsm_dev->regmap);
 #endif
         gpio_set_value(fsm_dev->rst_gpio, 0);
-        gpio_free(fsm_dev->rst_gpio);
         devm_kfree(&i2c->dev, fsm_dev);
         return ret;
     }
@@ -567,12 +566,7 @@ static void fsm_i2c_remove(struct i2c_client *i2c)
 
     fsm_remove(fsm_dev);
     fsm_vddd_off();
-    if (gpio_is_valid(fsm_dev->irq_gpio)) {
-        gpio_free(fsm_dev->irq_gpio);
-    }
-    if (gpio_is_valid(fsm_dev->rst_gpio)) {
-        gpio_free(fsm_dev->rst_gpio);
-    }
+    /* irq_gpio and rst_gpio were requested with devm_gpio_request_one */
     devm_kfree(&i2c->dev, fsm_dev);
     dev_info(&i2c->dev, "i2c removed");
 }
@@ -643,18 +637,17 @@ static int __init fsm_mod_init(void)
 {
     int ret;
 
-    ret = fsm_i2c_init();
-    if (ret) {
-        pr_err("init fail: %d", ret);
-        return ret;
-    }
-
+    /* snd_soc_fs1815 owns the I2C client and calls exfsm_i2c_probe()
+     * explicitly; do not register a competing I2C driver here.
+     */
     return 0;
 }
 
 static void __exit fsm_mod_exit(void)
 {
-    fsm_i2c_exit();
+    /* exfsm_i2c_probe/remove are driven by snd_soc_fs1815;
+     * fsm_i2c_driver was never registered in fsm_mod_init().
+     */
 }
 
 //module_i2c_driver(fsm_i2c_driver);

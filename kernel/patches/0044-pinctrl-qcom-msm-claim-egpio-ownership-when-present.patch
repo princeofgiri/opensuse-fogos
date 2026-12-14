@@ -1,0 +1,27 @@
+From: Prince of Giri <fogos@example.com>
+Date: Mon, 14 Dec 2026 15:00:00 +0700
+Subject: [PATCH] pinctrl: qcom: msm: claim eGPIO ownership whenever egpio_present is set
+
+Some SoC drivers (such as pinctrl-sm6375) define egpio_present and
+egpio_enable in PINGROUP() without setting soc->egpio_func.  When a pin
+like SM6375 GPIO 86 (FS1815 receiver SDZ) is marked egpio_present in
+hardware and left under LPASS/eGPIO ownership at boot, msm_pinmux_set_mux()
+skips setting egpio_enable because egpio_func is zero, leaving Apps TLMM
+writes disconnected from the physical pad.
+
+Claim ownership by setting egpio_enable whenever egpio_present != 0 and
+the hardware present bit is set, unless muxing away to egpio_func.
+
+Signed-off-by: Prince of Giri <fogos@example.com>
+---
+--- a/drivers/pinctrl/qcom/pinctrl-msm.c
++++ b/drivers/pinctrl/qcom/pinctrl-msm.c
+@@ -248,7 +248,7 @@
+ 		val &= ~mask;
+ 		val |= i << g->mux_bit;
+ 		/* Claim ownership of pin if egpio capable */
+-		if (egpio_func && val & BIT(g->egpio_present))
++		if (g->egpio_present && (val & BIT(g->egpio_present)))
+ 			val |= BIT(g->egpio_enable);
+ 	}
+ 
