@@ -1,0 +1,20 @@
+[Unit]
+Description=Server for FastRPC remote procedure calls from Qualcomm ADSP - sensorspd
+Conflicts=suspend.target
+Before=suspend.target
+After=fogos-firmware-loader.service
+Wants=fogos-firmware-loader.service
+ConditionPathExists=!/dev/fastrpc-sdsp
+ConditionPathExists=/dev/fastrpc-adsp
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+ExecStart=/usr/local/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s
+Restart=on-failure
+RestartSec=5
+User=fastrpc
+Group=fastrpc
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,36 @@
+diff --git a/hexagonrpcd/listener.c b/hexagonrpcd/listener.c
+index 3414974..841fbd4 100644
+--- a/hexagonrpcd/listener.c
++++ b/hexagonrpcd/listener.c
+@@ -25,6 +25,7 @@
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ 
+ #include "interface/adsp_listener.h"
+ #include "iobuffer.h"
+@@ -520,15 +521,20 @@ static int invoke_requested_procedure(size_t n_ifaces,
+ 	}
+ 
+ 	if (handle >= n_ifaces) {
+-		fprintf(stderr, "Unsupported handle: %u\n", handle);
++		uint8_t n_out = REMOTE_SCALARS_OUTBUFS(sc);
++		fprintf(stderr, "Unsupported handle: %u (sc=%08x, method=%u)\n",
++			handle, sc, method);
++		*returned = n_out ? calloc(n_out, sizeof(**returned)) : NULL;
+ 		*result = AEE_EUNSUPPORTED;
+-		return 1;
++		return 0;
+ 	}
+ 
+ 	if (method >= ifaces[handle]->n_procs) {
++		uint8_t n_out = REMOTE_SCALARS_OUTBUFS(sc);
+ 		fprintf(stderr, "Unsupported method: %u (%08x)\n", method, sc);
++		*returned = n_out ? calloc(n_out, sizeof(**returned)) : NULL;
+ 		*result = AEE_EUNSUPPORTED;
+-		return 1;
++		return 0;
+ 	}
+ 
+ 	impl = &ifaces[handle]->procs[method];

@@ -1,0 +1,97 @@
+diff --git a/src/iio-sensor-proxy.c b/src/iio-sensor-proxy.c
+index 9c7e8cd..54081b8 100644
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -720,9 +720,43 @@ bus_acquired_handler (GDBusConnection *connection,
+ 		"misc",
+ #endif
+ 		NULL
+-    };
++	};
+ 	guint i;
+ 
++	/* Discover and open sensors (which with libssc may iterate the default
++	 * GMainContext synchronously) before exposing D-Bus objects or acquiring
++	 * the well-known name, so Claim* calls never race ahead of driver_open(). */
++	data->client = g_udev_client_new (subsystems);
++
++	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
++		data->clients[i] = create_clients_hash_table ();
++		data->sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
++	}
++
++	if (find_sensors (data->client, data)) {
++		g_signal_connect (G_OBJECT (data->client), "uevent",
++				  G_CALLBACK (sensor_changes), data);
++
++		for (i = 0; i < NUM_SENSOR_TYPES; i++) {
++			SensorDevice *sensor_device;
++
++			if (!driver_type_exists (data, i))
++				continue;
++
++			sensor_device = driver_open (DRIVER_FOR_TYPE(i), UDEV_DEVICE_FOR_TYPE(i),
++						     driver_type_to_callback_func (data->drivers[i]->type), data);
++			if (!sensor_device) {
++				DRIVER_FOR_TYPE(i) = NULL;
++				g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
++				continue;
++			}
++
++			DEVICE_FOR_TYPE(i) = sensor_device;
++		}
++	}
++
++	data->connection = g_object_ref (connection);
++
+ 	g_dbus_connection_register_object (connection,
+ 					   SENSOR_PROXY_DBUS_PATH,
+ 					   data->introspection_data->interfaces[0],
+@@ -738,14 +772,6 @@ bus_acquired_handler (GDBusConnection *connection,
+ 					   data,
+ 					   NULL,
+ 					   NULL);
+-
+-	/* Initialize DBus clients hash table before DBus is fully exposed */
+-	data->client = g_udev_client_new (subsystems);
+-
+-	for (guint i = 0; i < NUM_SENSOR_TYPES; i++)
+-		data->clients[i] = create_clients_hash_table ();
+-
+-	data->connection = g_object_ref (connection);
+ }
+ 
+ static void
+@@ -754,32 +780,6 @@ name_acquired_handler (GDBusConnection *connection,
+ 		       gpointer         user_data)
+ {
+ 	SensorData *data = user_data;
+-	guint i;
+-
+-	if (!find_sensors (data->client, data))
+-		goto bail;
+-
+-	g_signal_connect (G_OBJECT (data->client), "uevent",
+-			  G_CALLBACK (sensor_changes), data);
+-
+-	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
+-		SensorDevice *sensor_device;
+-
+-		data->sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
+-
+-		if (!driver_type_exists (data, i))
+-			continue;
+-
+-		sensor_device = driver_open (DRIVER_FOR_TYPE(i), UDEV_DEVICE_FOR_TYPE(i),
+-					     driver_type_to_callback_func (data->drivers[i]->type), data);
+-		if (!sensor_device) {
+-			DRIVER_FOR_TYPE(i) = NULL;
+-			g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
+-			continue;
+-		}
+-
+-		DEVICE_FOR_TYPE(i) = sensor_device;
+-	}
+ 
+ 	if (!any_sensors_left (data))
+ 		goto bail;

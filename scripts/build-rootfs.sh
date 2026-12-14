@@ -11,6 +11,7 @@ ROOTFS_DIR="$PROJECT_DIR/output/rootfs"
 KERNEL_STAGING="$PROJECT_DIR/output/kernel-staging"
 FW_STAGING="$PROJECT_DIR/output/firmware-staging"
 SHIMS_STAGING="$PROJECT_DIR/output/shims-staging"
+SENSORS_STAGING="$PROJECT_DIR/output/sensors-staging"
 
 IMAGE_SIZE_MB="${IMAGE_SIZE_MB:-2048}"
 RAW_IMG="$PROJECT_DIR/output/userdata_raw.img"
@@ -69,6 +70,8 @@ mkdir -p "$ROOTFS_DIR/usr/lib/modules" "$ROOTFS_DIR/usr/lib/firmware" \
     "$ROOTFS_DIR/etc/udev/rules.d" "$ROOTFS_DIR/etc/modprobe.d" \
     "$ROOTFS_DIR/etc/systemd/system" "$ROOTFS_DIR/etc/systemd/system/pd-mapper.service.d" \
     "$ROOTFS_DIR/etc/systemd/system/ModemManager.service.d" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d" \
+    "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d" \
+    "$ROOTFS_DIR/usr/share/qcom/sensors" \
     "$ROOTFS_DIR/usr/libexec/fogos" "$ROOTFS_DIR/usr/bin" "$ROOTFS_DIR/usr/lib64"
 
 cp -a "$KERNEL_STAGING/usr/lib/modules/"* "$ROOTFS_DIR/usr/lib/modules/"
@@ -108,6 +111,11 @@ install -m 0644 "$PROJECT_DIR/device/systemd/rmtfs.service" "$ROOTFS_DIR/etc/sys
 install -m 0644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" "$ROOTFS_DIR/etc/systemd/system/pd-mapper.service.d/override.conf"
 install -m 0644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" "$ROOTFS_DIR/etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf"
 install -m 0644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
+install -m 0644 "$PROJECT_DIR/device/systemd/hexagonrpcd-adsp-sensorspd.service" "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf" "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf"
+ln -sfn /run/msm-firmware-loader/dsp "$ROOTFS_DIR/usr/share/qcom/dsp"
+ln -sfn /sys/devices/soc0 "$ROOTFS_DIR/usr/share/qcom/socinfo"
+ln -sfn /run/msm-firmware-loader/mnt/persist-fastrpc/sensors/registry/registry "$ROOTFS_DIR/usr/share/qcom/sensors/registry"
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-voice-stream@.service" \
     "$ROOTFS_DIR/usr/lib/systemd/user/fogos-voice-stream@.service"
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-callaudio-route.service" \
@@ -134,6 +142,9 @@ if [ -d "$SHIMS_STAGING/usr/bin" ]; then
 fi
 if [ -d "$SHIMS_STAGING/usr/lib64" ]; then
     cp -a "$SHIMS_STAGING/usr/lib64/"* "$ROOTFS_DIR/usr/lib64/" 2>/dev/null || true
+fi
+if [ -d "$SENSORS_STAGING" ]; then
+    cp -a "$SENSORS_STAGING/"* "$ROOTFS_DIR/" 2>/dev/null || true
 fi
 
 # Generate deterministic or fresh UUID for /etc/fstab and ext4 filesystem
@@ -185,6 +196,10 @@ if [ '${OFFLINE:-0}' != '1' ]; then
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel
+getent group fastrpc >/dev/null || groupadd -r fastrpc
+if ! id -u fastrpc >/dev/null 2>&1; then
+    useradd -r -g fastrpc -s /sbin/nologin -d / -M fastrpc
+fi
 if ! id -u '$FOGOS_USER' >/dev/null 2>&1; then
     useradd -m -G wheel,video,render,input,audio -s /bin/bash '$FOGOS_USER'
 fi
@@ -209,6 +224,9 @@ systemctl enable fogos-early-init.service
 systemctl enable fogos-usb-gadget.service
 systemctl enable fogos-mobileshell-fix.service
 systemctl --global enable fogos-callaudio-route.service
+if [ -x /usr/local/bin/hexagonrpcd ] || [ -x /usr/bin/hexagonrpcd ]; then
+    systemctl enable hexagonrpcd-adsp-sensorspd.service
+fi
 "
 
 # Copy out busybox binary if present for initramfs builder

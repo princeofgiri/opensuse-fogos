@@ -51,6 +51,8 @@ for p in "modem${SLOT}" "dsp${SLOT}" "bluetooth${SLOT}" "persist"; do
     mount_part "$p"
 done
 
+[ -d "$BASEDIR/mnt/dsp${SLOT}" ] && ln -sfn "$BASEDIR/mnt/dsp${SLOT}" "$BASEDIR/dsp"
+
 # Optional UID/GID-mapped persist mount if fastrpc user exists
 if id -u fastrpc >/dev/null 2>&1 && [ -f "$BASEDIR/mnt/persist/sensors/registry/registry/sensors_registry" ]; then
     if ! mountpoint -q "$BASEDIR/mnt/persist-fastrpc" 2>/dev/null; then
