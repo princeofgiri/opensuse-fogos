@@ -2,9 +2,14 @@
 
 ## terbuka
 
-- *(Belum ada item prioritas terbuka — audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate, suspend `s2idle` / manajemen daya, motor getar/haptics, dan GPS + GeoClue2 sudah terpasang & terverifikasi.)*
+- *(Belum ada item prioritas terbuka — audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate + auto-brightness, suspend `s2idle` / manajemen daya, motor getar/haptics, GPS + GeoClue2, dan Waydroid Android container sudah terpasang & terverifikasi.)*
 
 ## selesai
+- [x] **Waydroid (`LineageOS 20.0 VANILLA arm64`)** (14 Des 2026, `[VERIFIED]`):
+  - **Prasyarat kernel & paket**: kernel `6.12.16` sudah menyediakan `/dev/binder`, `/dev/hwbinder`, `/dev/vndbinder`, `CONFIG_PSI=y`, `/dev/dri/renderD128` (Adreno 619 `freedreno`), serta modul `squashfs`/`overlay`/`bridge`/`veth`/`nf_nat`/`iptable_nat`/`xt_MASQUERADE` (autoload via [waydroid.conf](device/modules-load.d/waydroid.conf)). Paket `waydroid` (`1.6.3-9.1`) dan dependensi (`libgbinder1`, `python313-gbinder`, `lxc`, `dnsmasq`, `nftables`, dll.) dipasang dari repo OBS `Emulators:Waydroid` tanpa menarik `minder-dkms` atau `selinux-policy-targeted`.
+  - **Verifikasi**: `waydroid init -s VANILLA` selesai (`system.img` + `vendor.img`), `waydroid-container.service` aktif, `waydroid-session` berjalan di `wayland-1`, `sys.boot_completed = 1`, resolusi portrait `719x1498` (`density 315`), NAT `nftables` (`192.168.240.112`), serta `ping 1.1.1.1` & `ping google.com` dari dalam container berhasil `0% packet loss`.
+- [x] **Auto-Brightness KWin** (14 Des 2026, `[VERIFIED]`):
+  - Diaktifkan lewat `kscreen-doctor output.DSI-1.autoBrightness.enable` (`Automatic brightness: supported, enabled`) memanfaatkan sensor cahaya `ltr569` melalui `iio-sensor-proxy`; KWin `6.8.3` juga sudah mengaktifkan `ClaimProximity` (`DpmsInputEventFilter::updateProximitySensor`). *(Catatan: perilaku mati layar otomatis saat panggilan telepon dekat telinga masih perlu uji langsung di panggilan nyata).*
 - [x] **GPS / GNSS (`QMI LOC` + `ModemManager` + `geoclue2`)** (14 Des 2026, `[VERIFIED]`):
   - **Kekurangan awal**: layanan QMI Location (`service 16`) sudah tersedia di modem, tetapi `geoclue2` belum terpasang di HP (`Unit geoclue.service could not be found`) dan QMI LOC NMEA types default berada di `none` saat boot sementara panggilan `SetNmeaTypes` milik `ModemManager` sering mengalami timeout pada SM6375.
   - **Perbaikan**:

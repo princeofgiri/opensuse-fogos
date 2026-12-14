@@ -92,6 +92,7 @@ fi
 
 cp -a "$PROJECT_DIR/device/udev/"*.rules "$ROOTFS_DIR/etc/udev/rules.d/"
 install -m 0644 "$PROJECT_DIR/device/modprobe/fogos-qcom.conf" "$ROOTFS_DIR/etc/modprobe.d/fogos-qcom.conf"
+install -Dm644 "$PROJECT_DIR/device/modules-load.d/waydroid.conf" "$ROOTFS_DIR/etc/modules-load.d/waydroid.conf"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-early-init.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-early-init.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-usb-gadget.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-usb-gadget.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-firmware-loader.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-firmware-loader.sh"
