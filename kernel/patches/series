@@ -37,3 +37,4 @@
 0042-asoc-codecs-wcd937x-add-clsh-pa-switch.patch
 0043-asoc-add-foursemi-fsm-vendor-driver.patch
 0044-pinctrl-qcom-msm-claim-egpio-ownership-when-present.patch
+0045-asoc-qcom-sm8250-allow-mono-tx-codec-dma.patch

@@ -1,0 +1,41 @@
+From: Prince of Giri <fogos@example.com>
+Date: Mon, 14 Dec 2026 15:35:00 +0700
+Subject: [PATCH] ASoC: qcom: sm8250: allow mono channel count on TX_CODEC_DMA_TX ports
+
+sm8250_be_hw_params_fixup() unconditionally forces 2 channels on every
+backend DAI.  On VoiceMMode1 capture (and mono AMIC1 capture), AFE opens
+TX_CODEC_DMA_TX_3 (0xB037) with 2 channels while SoundWire TX and q6cvp
+configure 1 channel, breaking voice call TX uplink.
+
+Allow channels->min = 1 for TX_CODEC_DMA_TX_0..3 (matching sc8280xp and
+x1e80100) so mono capture streams negotiate 1 channel end-to-end.
+
+Signed-off-by: Prince of Giri <fogos@example.com>
+---
+--- a/sound/soc/qcom/sm8250.c	2026-12-14 15:38:35.274742987 +0700
++++ b/sound/soc/qcom/sm8250.c	2026-12-14 15:38:35.287940119 +0700
+@@ -37,6 +37,7 @@
+ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 				     struct snd_pcm_hw_params *params)
+ {
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct snd_interval *rate = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+@@ -44,6 +45,16 @@
+ 
+ 	rate->min = rate->max = 48000;
+ 	channels->min = channels->max = 2;
++	switch (cpu_dai->id) {
++	case TX_CODEC_DMA_TX_0:
++	case TX_CODEC_DMA_TX_1:
++	case TX_CODEC_DMA_TX_2:
++	case TX_CODEC_DMA_TX_3:
++		channels->min = 1;
++		break;
++	default:
++		break;
++	}
+ 
+ 	return 0;
+ }
