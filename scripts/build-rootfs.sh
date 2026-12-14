@@ -97,6 +97,7 @@ install -m 0755 "$PROJECT_DIR/device/scripts/fogos-fsg-mount.sh" "$ROOTFS_DIR/us
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-modem-provision.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-modem-provision.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-mobileshell-fix.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-mobileshell-fix.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-voice-stream.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-voice-stream"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-callaudio-route.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-callaudio-route"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-early-init.service" "$ROOTFS_DIR/etc/systemd/system/fogos-early-init.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-mobileshell-fix.service" "$ROOTFS_DIR/etc/systemd/system/fogos-mobileshell-fix.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-usb-gadget.service" "$ROOTFS_DIR/etc/systemd/system/fogos-usb-gadget.service"
@@ -109,6 +110,8 @@ install -m 0644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slo
 install -m 0644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-voice-stream@.service" \
     "$ROOTFS_DIR/usr/lib/systemd/user/fogos-voice-stream@.service"
+install -Dm644 "$PROJECT_DIR/device/systemd/fogos-callaudio-route.service" \
+    "$ROOTFS_DIR/usr/lib/systemd/user/fogos-callaudio-route.service"
 
 if [ -d "$PROJECT_DIR/device/alsa/ucm2" ]; then
     mkdir -p "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8250" "$ROOTFS_DIR/usr/share/alsa/ucm2/conf.d/sm8250"
@@ -178,7 +181,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
-        ModemManager NetworkManager-wwan libqmi-tools geoclue2
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2 python3-gobject
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel
@@ -205,6 +208,7 @@ systemctl enable sshd.service
 systemctl enable fogos-early-init.service
 systemctl enable fogos-usb-gadget.service
 systemctl enable fogos-mobileshell-fix.service
+systemctl --global enable fogos-callaudio-route.service
 "
 
 # Copy out busybox binary if present for initramfs builder

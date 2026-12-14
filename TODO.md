@@ -2,10 +2,13 @@
 
 ## terbuka
 
-- *(Tidak ada blocker audio/telefoni terbuka — dua arah `VoiceMMode1` + earpiece + speaker + data/SMS sudah terverifikasi.)*
-- **Catatan opsional**: `callaudiod.EnableSpeaker(true)` mengubah `SpeakerState=1`, tetapi pada PipeWire profil tetap di `Voice Call (Earpiece, Mic)` (perpindahan manual ke profil `Voice Call (Mic, Speaker)` tersedia).
+- *(Tidak ada item audio/telefoni terbuka — voice call dua arah `VoiceMMode1`, earpiece, speakerphone toggle + mute dialer, dan data/SMS sudah terverifikasi.)*
 
 ## selesai
+- [x] **Switch Speaker & Mute di `plasma-dialer` / `callaudiod`** (14 Des 2026, `[VERIFIED]`):
+  - **Akar masalah**: PipeWire >= 1.2 (`alsa-ucm.c`) memecah `Voice Call` menjadi profil terpisah `Voice Call (Earpiece, Mic)` dan `Voice Call (Mic, Speaker)` (masing-masing hanya memiliki satu output port pada sink), sehingga `callaudiod.EnableSpeaker(true)` yang memanggil `pa_context_set_sink_port_by_index` tidak dapat berpindah port; selain itu `callaudiod.MuteMic(true)` hanya melakukan soft-mute pada source PipeWire sementara jalur uplink `q6voice` (`TX_CODEC_DMA_TX_3 -> VoiceMMode1`) berjalan langsung di ADSP.
+  - **Perbaikan**: ditambahkan user service `fogos-callaudio-route` ([fogos-callaudio-route.py](device/scripts/fogos-callaudio-route.py) + [fogos-callaudio-route.service](device/systemd/fogos-callaudio-route.service), terintegrasi di [scripts/build-rootfs.sh](scripts/build-rootfs.sh)) yang memantau `org.mobian_project.CallAudio` (`PropertiesChanged` pada `AudioMode`, `SpeakerState`, `MicState`), memindahkan profil PipeWire `alsa_card.platform-sound` antara `Voice Call (Earpiece, Mic)` ↔ `Voice Call (Mic, Speaker)`, menjaga hardware `ADC1 Switch` tetap sinkron dengan `MicState`, dan mengcoalesce transisi `SelectMode(0)` agar kembali mulus ke `HiFi (Mic, Speaker)`.
+  - **Verifikasi**: diuji di perangkat lewat `callaudiod` D-Bus (`SelectMode(1)` → `EnableSpeaker(true)` → `MuteMic(true)` → `EnableSpeaker(false)` saat muted → `EnableSpeaker(true)` → `SelectMode(0)`), memastikan `Active Profile` dan `ADC1 Switch` berubah sesuai state dan kembali ke `HiFi (Mic, Speaker)` tanpa race, dan tombol Speaker/Mute di UI `plasma-dialer` pada panggilan nyata telah terverifikasi berfungsi oleh user.
 - [x] **Panggilan suara two-way end-to-end (`VoiceMMode1` uplink mic + downlink earpiece)** (14 Des 2026, `[VERIFIED]`):
   - **Gejala awal**: saat uji panggilan telepon nyata setelah earpiece aktif, suara lawan bicara terdengar di earpiece tetapi suara mic (`TX`) tidak terkirim. Uji loopback akustik `1 kHz` pada `hw:0,1` + diff register `wcd937x_csr`/`tx_macro` membuktikan jalur analog & SoundWire TX (`AMIC1 → MICBIAS1 → ADC1 → swr0 port=1 → txmacro`) sudah aktif; masalah ada pada konfigurasi QDSP6 voice uplink.
   - **Akar masalah & perbaikan**:

@@ -1,0 +1,14 @@
+[Unit]
+Description=Bridge callaudiod speaker and mute state to PipeWire Voice Call profiles
+ConditionPathExists=/usr/bin/callaudiod
+After=pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/fogos/fogos-callaudio-route
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
