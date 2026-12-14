@@ -213,6 +213,14 @@
 			monitored-battery = <&bat>;
 		};
 	};
+
+	pmic@PM7250B_SID1 {
+		pm7250b_vib: vibrator@5300 {
+			compatible = "qcom,pmi632-vib";
+			reg = <0x5300>;
+			qcom,vib-ldo-volt-uv = <3000000>;
+		};
+	};
 };
 
 &pmr735a_gpios {

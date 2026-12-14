@@ -1,0 +1,13 @@
+#!/bin/sh
+case "$1" in
+    pre)
+        if systemctl is-active --quiet hexagonrpcd-adsp-sensorspd.service 2>/dev/null; then
+            systemctl stop hexagonrpcd-adsp-sensorspd.service
+        fi
+        ;;
+    post)
+        if systemctl is-enabled --quiet hexagonrpcd-adsp-sensorspd.service 2>/dev/null; then
+            systemctl start --no-block hexagonrpcd-adsp-sensorspd.service
+        fi
+        ;;
+esac

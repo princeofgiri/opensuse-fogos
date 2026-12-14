@@ -90,6 +90,7 @@ tar -C "$PROJECT_DIR" -cf - \
     device/udev/81-fogos-sensors.rules \
     device/systemd/hexagonrpcd-adsp-sensorspd.service \
     device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf \
+    device/systemd/system-sleep/90-fogos-sensors \
     device/scripts/fogos-firmware-loader.sh | \
     run_ssh "echo '$TARGET_PASS' | sudo -S bash -euo pipefail -c '
 tmpd=\$(mktemp -d)
@@ -98,6 +99,7 @@ install -Dm644 \"\$tmpd/device/udev/60-fastrpc.rules\" /etc/udev/rules.d/60-fast
 install -Dm644 \"\$tmpd/device/udev/81-fogos-sensors.rules\" /etc/udev/rules.d/81-fogos-sensors.rules
 install -Dm644 \"\$tmpd/device/systemd/hexagonrpcd-adsp-sensorspd.service\" /etc/systemd/system/hexagonrpcd-adsp-sensorspd.service
 install -Dm644 \"\$tmpd/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf\" /etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf
+install -Dm755 \"\$tmpd/device/systemd/system-sleep/90-fogos-sensors\" /usr/lib/systemd/system-sleep/90-fogos-sensors
 install -Dm755 \"\$tmpd/device/scripts/fogos-firmware-loader.sh\" /usr/libexec/fogos/fogos-firmware-loader.sh
 rm -rf \"\$tmpd\"
 systemctl daemon-reload

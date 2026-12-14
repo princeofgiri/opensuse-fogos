@@ -1,0 +1,65 @@
+--- a/drivers/input/misc/pm8xxx-vibrator.c
++++ b/drivers/input/misc/pm8xxx-vibrator.c
+@@ -89,6 +89,7 @@ struct pm8xxx_vib {
+ 	int speed;
+ 	int level;
+ 	bool active;
++	int max_level_mv;
+ 	u8  reg_vib_drv;
+ };
+ 
+@@ -118,7 +119,7 @@ static int pm8xxx_vib_set(struct pm8xxx_vib *vib, bool on)
+ 	vib->reg_vib_drv = val;
+ 
+ 	if (regs->drv2_mask) {
+-		val = vib->level << regs->drv2_shift;
++		val = vib->level >> regs->drv2_shift;
+ 		rc = regmap_write_bits(vib->regmap, vib->drv2_addr,
+ 				regs->drv2_mask, on ? val : 0);
+ 		if (rc < 0)
+@@ -140,6 +141,7 @@ static void pm8xxx_work_handler(struct work_struct *work)
+ {
+ 	struct pm8xxx_vib *vib = container_of(work, struct pm8xxx_vib, work);
+ 	unsigned int val;
++	int min_mv = VIB_MIN_LEVEL_mV(vib);
+ 	int rc;
+ 
+ 	rc = regmap_read(vib->regmap, vib->drv_addr, &val);
+@@ -152,11 +154,14 @@ static void pm8xxx_work_handler(struct work_struct *work)
+ 	 */
+ 	if (vib->speed) {
+ 		vib->active = true;
+-		vib->level = VIB_MIN_LEVEL_mV(vib);
+-		vib->level += mult_frac(VIB_MAX_LEVELS(vib), vib->speed, MAX_FF_SPEED);
++		vib->level = min_mv + mult_frac(vib->max_level_mv - min_mv,
++						vib->speed, MAX_FF_SPEED);
++		if (vib->drv2_addr)
++			vib->level = clamp(roundup(vib->level, VIB_PER_STEP_mV(vib)),
++					   min_mv, vib->max_level_mv);
+ 	} else {
+ 		vib->active = false;
+-		vib->level = VIB_MIN_LEVEL_mV(vib);
++		vib->level = min_mv;
+ 	}
+ 
+ 	pm8xxx_vib_set(vib, vib->active);
+@@ -204,7 +209,7 @@ static int pm8xxx_vib_probe(struct platform_device *pdev)
+ 	struct pm8xxx_vib *vib;
+ 	struct input_dev *input_dev;
+ 	int error;
+-	unsigned int val, reg_base = 0;
++	unsigned int val, reg_base = 0, uv = 0;
+ 	const struct pm8xxx_regs *regs;
+ 
+ 	vib = devm_kzalloc(&pdev->dev, sizeof(*vib), GFP_KERNEL);
+@@ -230,6 +235,10 @@ static int pm8xxx_vib_probe(struct platform_device *pdev)
+ 	vib->enable_addr = reg_base + regs->enable_offset;
+ 	vib->drv_addr = reg_base + regs->drv_offset;
+ 	vib->drv2_addr = reg_base + regs->drv2_offset;
++	vib->max_level_mv = VIB_MAX_LEVEL_mV(vib);
++	if (!fwnode_property_read_u32(pdev->dev.fwnode, "qcom,vib-ldo-volt-uv", &uv) && uv)
++		vib->max_level_mv = clamp_t(int, uv / 1000,
++					    VIB_MIN_LEVEL_mV(vib), VIB_MAX_LEVEL_mV(vib));
+ 
+ 	/* operate in manual mode */
+ 	error = regmap_read(vib->regmap, vib->drv_addr, &val);

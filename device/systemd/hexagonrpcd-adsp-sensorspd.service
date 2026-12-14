@@ -1,7 +1,5 @@
 [Unit]
 Description=Server for FastRPC remote procedure calls from Qualcomm ADSP - sensorspd
-Conflicts=suspend.target
-Before=suspend.target
 After=fogos-firmware-loader.service
 Wants=fogos-firmware-loader.service
 ConditionPathExists=!/dev/fastrpc-sdsp
