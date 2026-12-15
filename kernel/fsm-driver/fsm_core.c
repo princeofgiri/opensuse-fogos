@@ -1582,21 +1582,110 @@ int fsm_amp_switch_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
+static int fsm_check_scene_status(void);
+
+static void fsm_power_dev_locked(fsm_config_t *cfg, fsm_dev_t *fsm_dev)
+{
+	bool was_on = cfg->speaker_on;
+	bool need_switch = cfg->force_scene || fsm_dev->cur_scene != cfg->next_scene;
+
+	if (need_switch)
+		fsm_stub_switch_preset(fsm_dev);
+	if (!was_on || !need_switch)
+		fsm_stub_start_up(fsm_dev);
+	cfg->cur_angle = cfg->next_angle;
+	cfg->speaker_on = true;
+	q6fsm_fsm_check_scene_status(fsm_check_scene_status() == 0);
+}
+
+static void fsm_update_speaker_state_locked(fsm_config_t *cfg)
+{
+	fsm_dev_t *fsm_dev;
+
+	cfg->speaker_on = false;
+	list_for_each_entry(fsm_dev, &fsm_dev_list, list) {
+		if (fsm_dev->dapm_on && atomic_read(&fsm_amp_switch) &&
+		    !fsm_skip_device(fsm_dev)) {
+			cfg->speaker_on = true;
+			break;
+		}
+	}
+	if (!cfg->speaker_on) {
+		cfg->stream_muted = true;
+		atomic_set(&fsm_adsp_enable, 0);
+		q6fsm_fsm_check_scene_status(false);
+	}
+}
+
 int fsm_amp_switch_put(struct snd_kcontrol *kcontrol,
 			struct snd_ctl_elem_value *ucontrol)
 {
+	fsm_config_t *cfg = fsm_get_config();
 	int enable = ucontrol->value.integer.value[0];
+	fsm_dev_t *fsm_dev;
 
 	pr_info("switch: %s", enable ? "On" : "Off");
 	atomic_set(&fsm_amp_switch, enable);
-	if (enable) {
-		fsm_speaker_onn();
-	} else {
+	if (!enable) {
 		fsm_speaker_off();
+		return 0;
 	}
+	if (!cfg)
+		return 0;
+
+	/*
+	 * Arm firmware/devices now, but keep PAs shut down until ASoC DAPM
+	 * enables the active output path (POST_PMU) so WCD937x DAC power-up
+	 * transients are not amplified while idle.
+	 */
+	fsm_mutex_lock();
+	if (fsm_try_init() == 0) {
+		list_for_each_entry(fsm_dev, &fsm_dev_list, list) {
+			if (fsm_dev->dapm_on && !fsm_skip_device(fsm_dev)) {
+				cfg->stream_muted = false;
+				fsm_power_dev_locked(cfg, fsm_dev);
+			}
+		}
+	}
+	fsm_mutex_unlock();
 
 	return 0;
 }
+
+void fsm_dapm_power(struct i2c_client *i2c, bool enable)
+{
+	fsm_config_t *cfg = fsm_get_config();
+	fsm_dev_t *fsm_dev;
+
+	if (!i2c || !cfg)
+		return;
+
+	fsm_dev = i2c_get_clientdata(i2c);
+	if (!fsm_dev)
+		return;
+
+	fsm_mutex_lock();
+	fsm_dev->dapm_on = enable;
+	if (!enable) {
+		if (fsm_dev->state.dev_inited)
+			fsm_stub_shut_down(fsm_dev);
+		fsm_update_speaker_state_locked(cfg);
+		fsm_mutex_unlock();
+		return;
+	}
+
+	if (!atomic_read(&fsm_amp_switch) || fsm_try_init() != 0) {
+		fsm_mutex_unlock();
+		return;
+	}
+
+	if (!fsm_skip_device(fsm_dev)) {
+		cfg->stream_muted = false;
+		fsm_power_dev_locked(cfg, fsm_dev);
+	}
+	fsm_mutex_unlock();
+}
+EXPORT_SYMBOL_GPL(fsm_dapm_power);
 
 int fsm_init_put(struct snd_kcontrol *kcontrol,
 			struct snd_ctl_elem_value *ucontrol)

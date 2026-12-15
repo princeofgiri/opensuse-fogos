@@ -43,7 +43,7 @@
  obj-$(CONFIG_SND_SOC_AW88261)	+=snd-soc-aw88261.o
 --- /dev/null
 +++ b/sound/soc/codecs/fs1815.c
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,274 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * FourSemi FS1815 analog-input Class-K audio amplifier driver
@@ -59,6 +59,7 @@
 +
 +extern int exfsm_i2c_probe(struct i2c_client *i2c);
 +extern void exfsm_i2c_remove(struct i2c_client *i2c);
++extern void fsm_dapm_power(struct i2c_client *i2c, bool enable);
 +
 +#define FS1815_REG_DEVID	0x01
 +#define FS1815_REG_PLL_STAT	0x0e
@@ -127,17 +128,29 @@
 +static int fs1815_pa_event(struct snd_soc_dapm_widget *w,
 +			   struct snd_kcontrol *kcontrol, int event)
 +{
-+	/*
-+	 * fsm_drv owns clientdata and handles power/scene via FSM_Scene &
-+	 * FSM_Amp_Switch; do not dereference overwritten drvdata here.
-+	 */
++	struct i2c_client *client;
++
++	if (!w->dapm || !w->dapm->dev)
++		return 0;
++
++	client = to_i2c_client(w->dapm->dev);
++	switch (event) {
++	case SND_SOC_DAPM_POST_PMU:
++		fsm_dapm_power(client, true);
++		break;
++	case SND_SOC_DAPM_PRE_PMD:
++		fsm_dapm_power(client, false);
++		break;
++	}
++
 +	return 0;
 +}
 +
 +static const struct snd_soc_dapm_widget fs1815_dapm_widgets[] = {
 +	SND_SOC_DAPM_INPUT("IN"),
-+	SND_SOC_DAPM_PGA_E("PA", SND_SOC_NOPM, 0, 0, NULL, 0, fs1815_pa_event,
-+			   SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_PRE_PMD),
++	SND_SOC_DAPM_OUT_DRV_E("PA", SND_SOC_NOPM, 0, 0, NULL, 0,
++			       fs1815_pa_event,
++			       SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_PRE_PMD),
 +	SND_SOC_DAPM_OUTPUT("OUT"),
 +};
 +

@@ -815,6 +815,7 @@ struct fsm_dev {
 	uint16_t is1801    : 1;
 	uint16_t is1820    : 1;
 	uint16_t is1958    : 1;
+	uint16_t dapm_on   : 1;
 
 	int rst_gpio;
 	int irq_gpio;

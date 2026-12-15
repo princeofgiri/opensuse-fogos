@@ -216,6 +216,7 @@ void fsm_set_cfg_flag(int pos, int mark);
 void fsm_init(void);
 void fsm_speaker_onn(void);
 void fsm_speaker_off(void);
+void fsm_dapm_power(struct i2c_client *i2c, bool enable);
 void fsm_stereo_rotation(int next_angle);
 void fsm_batv_monitor(void);
 void fsm_re25_test(bool force);
