@@ -1,0 +1,34 @@
+From: Prince of Giri <fogos@example.com>
+Date: Tue, 15 Dec 2026 10:33:00 +0700
+Subject: [PATCH] ASoC: qcom: sm8250: set ignore_pmdown_time on dynamic frontend links
+
+qcom_snd_parse_of() sets ignore_pmdown_time = 1 only on backend DAI links
+(link->no_pcm == 1).  Dynamic frontend links (MultiMedia1, MultiMedia2,
+VoiceMMode1) use snd_soc_dummy_dlc, which has use_pmdown_time = 1.
+
+When a playback stream stops and WirePlumber closes the PCM after its
+idle timeout, dpcm_fe_dai_hw_free() disables the SoundWire stream on
+the backend immediately while the frontend DAPM widget stays active for
+5 seconds, leaving WCD937x AUX PGA and FS1815 Spk PA powered on after
+SoundWire has stopped and causing an audible speaker click.
+
+Set link->ignore_pmdown_time = 1 on dynamic frontend links so FS1815 PA
+PRE_PMD and WCD937x power-down run synchronously before sdw_disable_stream().
+
+Signed-off-by: Prince of Giri <fogos@example.com>
+---
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -172,6 +172,12 @@
+ 			link->init = sm8250_snd_init;
+ 			link->be_hw_params_fixup = sm8250_be_hw_params_fixup;
+ 			link->ops = &sm8250_be_ops;
++		} else if (link->dynamic == 1) {
++			/*
++			 * Match backend ignore_pmdown_time so FE DAPM widgets
++			 * power down synchronously before hw_free disables SDW.
++			 */
++			link->ignore_pmdown_time = 1;
+ 		}
+ 	}
+ }
