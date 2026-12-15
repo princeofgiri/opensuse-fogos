@@ -202,7 +202,8 @@ if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
         ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject \
-        v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire snapshot
+        v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
+        gstreamer-plugins-good gstreamer-plugins-bad snapshot
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel
