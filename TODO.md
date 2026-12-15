@@ -7,6 +7,16 @@
 - *(Seluruh item utama sudah beres: audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate + auto-brightness, suspend `s2idle` / manajemen daya, motor getar/haptics, GPS + GeoClue2, Waydroid, LED Flash/Senter, dan seluruh 3 kamera belakang utama + makro + depan.)*
 
 ## selesai
+- [x] **Locale & UI Bahasa Indonesia Penuh (openSUSE + Plasma Mobile + Waydroid `id-ID` + Default `build-rootfs.sh`)** (15 Des 2026, `[VERIFIED]`):
+  - **Kondisi awal**: Hanya `timedatectl` yang sudah `Asia/Jakarta (WIB, +0700)`; sistem & Plasma masih memakai `LANG=C.UTF-8` tanpa `/etc/locale.conf`, tanpa `~/.config/plasma-localerc`, tanpa `glibc-locale` (`id_ID.utf8` tidak ada di `locale -a`), tanpa paket terjemahan `*-lang`, dan Waydroid masih `en-US` (`persist.sys.locale` kosong).
+  - **Perbaikan di HP & verifikasi pasca-reboot**:
+    - Backup 3 file QML `mobileshell` termodifikasi (`SignalStrengthIndicator.qml`, `StatusBar.qml`, `qmldir`) dan `/var/lib/waydroid/waydroid.cfg`, lalu memasang `glibc-locale` + `140` paket `*-lang` untuk RPM terpasang (termasuk upgrade minor Plasma `6.8.3 → 6.8.4`).
+    - Memulihkan patch indikator teknologi jaringan (`5G`/`LTE`/`H+`/`3G`/`E`/`G`) di `StatusBar.qml` dan `qmldir` di atas Plasma `6.8.4-1.1` (sambil mempertahankan perbaikan hotspot `6.8.4` di `SignalStrengthIndicator.qml`).
+    - Menyetel `/etc/locale.conf` (`LANG=id_ID.UTF-8`), `~/.config/plasma-localerc` (`[Formats] LANG=id_ID.UTF-8`, `[Translations] LANGUAGE=id_ID:id`), dan Waydroid `persist.sys.locale = id-ID` (`waydroid prop set` + `waydroid.cfg`).
+    - Setelah reboot, `localectl status`, `systemd --user`, `kwin_wayland`, dan `plasmashell` berjalan dengan `LANG=id_ID.UTF-8` + `LANGUAGE=id_ID:id`, dan `dumpsys activity` Waydroid menampilkan `mGlobalConfiguration` `[in_ID]`.
+  - **Otomasi di repo**:
+    - [build-rootfs.sh](scripts/build-rootfs.sh): menyetel default `FOGOS_LOCALE=id_ID.UTF-8`, `FOGOS_LANGUAGE=id_ID:id`, `FOGOS_TIMEZONE=Asia/Jakarta`, memasang `glibc-locale`, `glibc-lang`, `timezone`, serta `*-lang` yang cocok dengan RPM terpasang saat `OFFLINE != 1`, lalu mengisi `/etc/localtime`, `/etc/locale.conf`, `/etc/skel/.config/plasma-localerc`, dan `/home/$FOGOS_USER/.config/plasma-localerc`.
+    - [fogos-early-init.sh](device/scripts/fogos-early-init.sh): menambahkan `persist.sys.locale=id-ID` dan `persist.sys.timezone=Asia/Jakarta` ke `/var/lib/waydroid/waydroid_base.prop` (jika belum ada) begitu Waydroid terinisialisasi agar otomatis terbawa ke `/vendor/waydroid.prop`.
 - [x] **Getar Notifikasi Plasma Mobile + Waydroid (`fogos-notify-feedback` via `feedbackd` `Haptic.Vibrate`)** (15 Des 2026, `[VERIFIED]`):
   - **Akar masalah**:
     1. Hardware vibrator host (`pm8xxx_vib_ffmemless` di `/sys/class/input/event0`) dan `/usr/libexec/feedbackd` berfungsi normal, namun `org.freedesktop.Notifications.Notify` / `NotificationPopupManager.qml` di Plasma Mobile tidak memicu `feedbackd` ataupun `HapticsPlugin` untuk notifikasi masuk.

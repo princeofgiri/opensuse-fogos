@@ -30,3 +30,10 @@ fi
 modprobe chipone_tddi_v2_mmi 2>/dev/null || true
 sleep 5
 modprobe ilitek_v3_mmi 2>/dev/null || true
+
+# Default Waydroid Android locale and timezone to Indonesian once initialized
+WAYDROID_BASE_PROP="/var/lib/waydroid/waydroid_base.prop"
+if [ -f "$WAYDROID_BASE_PROP" ]; then
+    grep -q '^persist\.sys\.locale=' "$WAYDROID_BASE_PROP" || printf 'persist.sys.locale=id-ID\n' >> "$WAYDROID_BASE_PROP"
+    grep -q '^persist\.sys\.timezone=' "$WAYDROID_BASE_PROP" || printf 'persist.sys.timezone=Asia/Jakarta\n' >> "$WAYDROID_BASE_PROP"
+fi

@@ -20,6 +20,9 @@ ROOT_UUID_FILE="$PROJECT_DIR/output/rootfs.uuid"
 
 FOGOS_USER="${FOGOS_USER:-symbiot}"
 FOGOS_PASS="${FOGOS_PASS:-1}"
+FOGOS_LOCALE="${FOGOS_LOCALE:-id_ID.UTF-8}"
+FOGOS_LANGUAGE="${FOGOS_LANGUAGE:-id_ID:id}"
+FOGOS_TIMEZONE="${FOGOS_TIMEZONE:-Asia/Jakarta}"
 
 if [ "$EUID" -ne 0 ]; then
     echo "[ERROR] build-rootfs.sh must run as root (for tar device nodes, chroot, and mkfs.ext4 ownership)." >&2
@@ -214,10 +217,22 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
+        glibc-locale glibc-lang timezone \
         ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot
+    LANG_PKGS=\$(comm -12 \
+        <(rpm -qa --qf '%{NAME}-lang\n' | sort -u) \
+        <(zypper --non-interactive --no-refresh se -t package '*-lang' | awk -F'|' 'NF >= 2 { gsub(/ /, \"\", \$2); if (\$2 ~ /-lang\$/) print \$2 }' | sort -u)) || true
+    if [ -n \"\$LANG_PKGS\" ]; then
+        zypper --non-interactive --no-refresh install --no-recommends \$LANG_PKGS
+    fi
 fi
+
+if [ -e '/usr/share/zoneinfo/$FOGOS_TIMEZONE' ]; then
+    ln -sfn '/usr/share/zoneinfo/$FOGOS_TIMEZONE' /etc/localtime
+fi
+printf 'LANG=%s\n' '$FOGOS_LOCALE' > /etc/locale.conf
 
 getent group wheel >/dev/null || groupadd -r wheel
 getent group fastrpc >/dev/null || groupadd -r fastrpc
@@ -229,6 +244,18 @@ if ! id -u '$FOGOS_USER' >/dev/null 2>&1; then
 fi
 echo 'root:$FOGOS_PASS' | chpasswd
 echo '$FOGOS_USER:$FOGOS_PASS' | chpasswd
+
+for cfg_dir in /etc/skel/.config /home/'$FOGOS_USER'/.config; do
+    mkdir -p \"\$cfg_dir\"
+    cat > \"\$cfg_dir/plasma-localerc\" <<'LOCALEEOF'
+[Formats]
+LANG=$FOGOS_LOCALE
+
+[Translations]
+LANGUAGE=$FOGOS_LANGUAGE
+LOCALEEOF
+done
+chown -R '$FOGOS_USER:$FOGOS_USER' /home/'$FOGOS_USER'/.config
 
 mkdir -p /etc/sudoers.d
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
