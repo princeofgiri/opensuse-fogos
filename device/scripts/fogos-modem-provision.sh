@@ -25,10 +25,15 @@ done
 if [ -x /usr/bin/rmnet-setup ] && [ -d /sys/class/net/rmnet_ipa0 ]; then
     /usr/bin/rmnet-setup rmnet_ipa0 >/dev/null 2>&1 || true
 fi
-mkdir -p /tmp/mm_qmapmux_sysfs
+# Remove any stale qmapmux links left from a prior ModemManager crash/restart.
+for dev in /sys/class/net/qmapmux*; do
+    [ -e "$dev" ] || continue
+    ip link del "$(basename "$dev")" >/dev/null 2>&1 || true
+done
+mkdir -p /run/mm_qmapmux_sysfs
 IPA_PATH="$(readlink -f /sys/class/net/rmnet_ipa0 2>/dev/null || true)"
 if [ -n "$IPA_PATH" ]; then
-    ln -sfn "$IPA_PATH" /tmp/mm_qmapmux_sysfs/lower_rmnet_ipa0
+    ln -sfn "$IPA_PATH" /run/mm_qmapmux_sysfs/lower_rmnet_ipa0
 fi
 
 # 3. SIM application init: activate provisioning session once, then wait.

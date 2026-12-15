@@ -348,14 +348,21 @@ const gchar *mm_kernel_device_get_physdev_sysfs_path(void *self) {
 }
 
 /* 9. Intercept g_file_new_for_path and realpath so mm_kernel_device_get_lower_device_name finds rmnet_ipa0 for qmapmux netdevs */
+static void ensure_qmapmux_sysfs(void) {
+    mkdir("/run/mm_qmapmux_sysfs", 0755);
+    /* Keep symlink present in /run so PrivateTmp and tmpfiles cleanup cannot drop it. */
+    symlink("/sys/class/net/rmnet_ipa0", "/run/mm_qmapmux_sysfs/lower_rmnet_ipa0");
+}
+
 GFile *g_file_new_for_path(const char *path) {
     static GFile *(*real_func)(const char *) = NULL;
     if (!real_func)
         real_func = dlsym(RTLD_NEXT, "g_file_new_for_path");
 
     if (path && strstr(path, "qmapmux")) {
-        fprintf(stderr, "[libmm-slot-fix] Redirecting g_file_new_for_path('%s') -> '/tmp/mm_qmapmux_sysfs'\n", path);
-        return real_func("/tmp/mm_qmapmux_sysfs");
+        ensure_qmapmux_sysfs();
+        fprintf(stderr, "[libmm-slot-fix] Redirecting g_file_new_for_path('%s') -> '/run/mm_qmapmux_sysfs'\n", path);
+        return real_func("/run/mm_qmapmux_sysfs");
     }
     return real_func ? real_func(path) : NULL;
 }
