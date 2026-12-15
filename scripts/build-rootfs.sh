@@ -104,6 +104,7 @@ install -m 0755 "$PROJECT_DIR/device/scripts/fogos-voice-stream.sh" "$ROOTFS_DIR
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-callaudio-route.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-callaudio-route"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-flashlight-helper.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-flashlight-helper"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-waydroid-session.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-waydroid-session"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-notify-feedback.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-notify-feedback"
 install -Dm644 "$PROJECT_DIR/device/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf" \
     "$ROOTFS_DIR/usr/share/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf"
 install -Dm644 "$PROJECT_DIR/device/dbus-1/system-services/org.kde.plasma.mobileshell.flashlighthelper.service" \
@@ -135,6 +136,8 @@ install -Dm644 "$PROJECT_DIR/device/systemd/fogos-callaudio-route.service" \
     "$ROOTFS_DIR/usr/lib/systemd/user/fogos-callaudio-route.service"
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-waydroid-session.service" \
     "$ROOTFS_DIR/usr/lib/systemd/user/fogos-waydroid-session.service"
+install -Dm644 "$PROJECT_DIR/device/systemd/fogos-notify-feedback.service" \
+    "$ROOTFS_DIR/usr/lib/systemd/user/fogos-notify-feedback.service"
 
 if [ -d "$PROJECT_DIR/device/alsa/ucm2" ]; then
     mkdir -p "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8250" "$ROOTFS_DIR/usr/share/alsa/ucm2/conf.d/sm8250"
@@ -246,6 +249,7 @@ systemctl enable fogos-usb-gadget.service
 systemctl enable fogos-mobileshell-fix.service
 systemctl --global enable fogos-callaudio-route.service
 systemctl --global enable fogos-waydroid-session.service
+systemctl --global enable fogos-notify-feedback.service
 if [ -x /usr/local/bin/hexagonrpcd ] || [ -x /usr/bin/hexagonrpcd ]; then
     systemctl enable hexagonrpcd-adsp-sensorspd.service
 fi
