@@ -1,0 +1,101 @@
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 35e0664..2f9eddf 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -357,6 +357,7 @@ public:
+ 	};
+ 	std::queue<RequestOutputs> conversionQueue_;
+ 	bool useConversion_;
++	bool stopping_ = false;
+ 
+ 	std::unique_ptr<Converter> converter_;
+ 	std::unique_ptr<SoftwareIsp> swIsp_;
+@@ -1013,7 +1014,7 @@ void SimpleCameraData::conversionInputDone(FrameBuffer *buffer)
+ 		Request *request = buffer->request();
+ 		if (pipe()->completeBuffer(request, buffer))
+ 			tryCompleteRequest(request);
+-	} else {
++	} else if (!stopping_) {
+ 		/* Queue the input buffer back for capture. */
+ 		video_->queueBuffer(buffer);
+ 	}
+@@ -1031,6 +1032,9 @@ void SimpleCameraData::conversionOutputDone(FrameBuffer *buffer)
+ 
+ void SimpleCameraData::ispStatsReady(uint32_t frame, uint32_t bufferId)
+ {
++	if (stopping_)
++		return;
++
+ 	swIsp_->processStats(frame, bufferId,
+ 			     delayedCtrls_->get(frame));
+ }
+@@ -1048,6 +1052,9 @@ void SimpleCameraData::metadataReady(uint32_t frame, const ControlList &metadata
+ 
+ void SimpleCameraData::setSensorControls(const ControlList &sensorControls)
+ {
++	if (stopping_)
++		return;
++
+ 	delayedCtrls_->push(sensorControls);
+ 	/*
+ 	 * Directly apply controls now if there is no frameStart signal.
+@@ -1709,6 +1716,7 @@ int SimplePipelineHandler::start(Camera *camera, [[maybe_unused]] const ControlL
+ 		return ret;
+ 	}
+ 
++	data->stopping_ = false;
+ 	video->bufferReady.connect(data, &SimpleCameraData::imageBufferReady);
+ 
+ 	data->delayedCtrls_->reset();
+@@ -1756,12 +1764,26 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 	V4L2VideoDevice *video = data->video_;
+ 	V4L2Subdevice *frameStartEmitter = data->frameStartEmitter_;
+ 
++	data->stopping_ = true;
++
+ 	if (frameStartEmitter) {
+ 		frameStartEmitter->setFrameStartEnabled(false);
+ 		frameStartEmitter->frameStart.disconnect(data->delayedCtrls_.get(),
+ 							 &DelayedControls::applyControls);
+ 	}
+ 
++	/*
++	 * Stop capture and disconnect bufferReady before stopping converter/swIsp:
++	 * an isolated IPAProxy::stop() pumps EventDispatcher::processEvents(),
++	 * which would otherwise re-entrantly dispatch V4L2 bufferReady events
++	 * after ispWorkerThread_ has exited and queue Debayer::process() calls
++	 * onto a stopped thread (triggering eGL tid_ == Thread::currentId() on
++	 * the next start()). Keep releaseBuffers() after swIsp_->stop() so any
++	 * in-flight worker work finishes before buffer descriptors are freed.
++	 */
++	video->bufferReady.disconnect(data, &SimpleCameraData::imageBufferReady);
++	video->streamOff();
++
+ 	if (data->useConversion_) {
+ 		if (data->converter_)
+ 			data->converter_->stop();
+@@ -1769,13 +1791,21 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 			data->swIsp_->stop();
+ 	}
+ 
+-	video->streamOff();
+ 	video->releaseBuffers();
+ 
+-	video->bufferReady.disconnect(data, &SimpleCameraData::imageBufferReady);
+-
+ 	data->frameInfo_.clear();
+ 	data->clearIncompleteRequests();
++	/*
++	 * Cancel any in-flight requests popped from conversionQueue_ before
++	 * swIsp_->stop() so PipelineHandler::stop()'s queuedRequests_.empty() holds.
++	 */
++	while (!data->queuedRequests_.empty()) {
++		Request *req = data->queuedRequests_.front();
++		if (req->status() == Request::RequestPending)
++			cancelRequest(req);
++		else
++			completeRequest(req);
++	}
+ 	data->conversionBuffers_.clear();
+ 
+ 	releasePipeline(data);
