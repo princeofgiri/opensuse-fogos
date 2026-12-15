@@ -1,0 +1,178 @@
+From: fogos camera bring-up
+Subject: [PATCH] arm64: dts: qcom: sm6375: add CCI and camera MCLK pinctrl nodes
+
+Add CCI0 (0x5c1b000) and CCI1 (0x5c1c000) camera I2C controller nodes along
+with CCI I2C and MCLK0..2 TLMM pin configurations for SM6375.
+
+--- a/arch/arm64/boot/dts/qcom/sm6375.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm6375.dtsi
+@@ -962,6 +962,69 @@
+ 					bias-pull-up;
+ 				};
+ 			};
++
++			cci0_default: cci0-default-state {
++				pins = "gpio39", "gpio40";
++				function = "cci_i2c";
++				drive-strength = <2>;
++				bias-pull-up;
++			};
++
++			cci0_sleep: cci0-sleep-state {
++				pins = "gpio39", "gpio40";
++				function = "cci_i2c";
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			cci1_default: cci1-default-state {
++				pins = "gpio41", "gpio42";
++				function = "cci_i2c";
++				drive-strength = <2>;
++				bias-pull-up;
++			};
++
++			cci1_sleep: cci1-sleep-state {
++				pins = "gpio41", "gpio42";
++				function = "cci_i2c";
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			cci2_default: cci2-default-state {
++				pins = "gpio43", "gpio44";
++				function = "cci_i2c";
++				drive-strength = <2>;
++				bias-pull-up;
++			};
++
++			cci2_sleep: cci2-sleep-state {
++				pins = "gpio43", "gpio44";
++				function = "cci_i2c";
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			cam_mclk0_default: cam-mclk0-default-state {
++				pins = "gpio29";
++				function = "cam_mclk";
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			cam_mclk1_default: cam-mclk1-default-state {
++				pins = "gpio30";
++				function = "cam_mclk";
++				drive-strength = <4>;
++				bias-disable;
++			};
++
++			cam_mclk2_default: cam-mclk2-default-state {
++				pins = "gpio31";
++				function = "cam_mclk";
++				drive-strength = <2>;
++				bias-disable;
++			};
+ 		};
+ 
+ 		gcc: clock-controller@1400000 {
+@@ -1581,6 +1644,99 @@
+ 			#power-domain-cells = <1>;
+ 		};
+ 
++		cci0: cci@5c1b000 {
++			compatible = "qcom,sm6375-cci", "qcom,msm8996-cci";
++			reg = <0 0x05c1b000 0 0x1000>;
++			interrupts = <GIC_SPI 206 IRQ_TYPE_EDGE_RISING>;
++			power-domains = <&gcc CAMSS_TOP_GDSC>;
++
++			clocks = <&gcc GCC_CAMERA_AHB_CLK>,
++				 <&gcc GCC_CAMSS_TOP_AHB_CLK>,
++				 <&gcc GCC_CAMSS_AXI_CLK>,
++				 <&gcc GCC_CAMSS_NRT_AXI_CLK>,
++				 <&gcc GCC_CAMSS_RT_AXI_CLK>,
++				 <&gcc GCC_CAMSS_CCI_0_CLK>,
++				 <&gcc GCC_CAMSS_CCI_0_CLK_SRC>;
++			clock-names = "cam_ahb",
++				      "top_ahb",
++				      "axi",
++				      "nrt_axi",
++				      "rt_axi",
++				      "cci",
++				      "cci_src";
++
++			assigned-clocks = <&gcc GCC_CAMSS_TOP_AHB_CLK>,
++					  <&gcc GCC_CAMSS_AXI_CLK>,
++					  <&gcc GCC_CAMSS_CCI_0_CLK>;
++			assigned-clock-rates = <80000000>, <150000000>, <37500000>;
++
++			pinctrl-0 = <&cci0_default &cci1_default>;
++			pinctrl-1 = <&cci0_sleep &cci1_sleep>;
++			pinctrl-names = "default", "sleep";
++
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			status = "disabled";
++
++			cci0_i2c0: i2c-bus@0 {
++				reg = <0>;
++				clock-frequency = <400000>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++			};
++
++			cci0_i2c1: i2c-bus@1 {
++				reg = <1>;
++				clock-frequency = <400000>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++			};
++		};
++
++		cci1: cci@5c1c000 {
++			compatible = "qcom,sm6375-cci", "qcom,msm8996-cci";
++			reg = <0 0x05c1c000 0 0x1000>;
++			interrupts = <GIC_SPI 214 IRQ_TYPE_EDGE_RISING>;
++			power-domains = <&gcc CAMSS_TOP_GDSC>;
++
++			clocks = <&gcc GCC_CAMERA_AHB_CLK>,
++				 <&gcc GCC_CAMSS_TOP_AHB_CLK>,
++				 <&gcc GCC_CAMSS_AXI_CLK>,
++				 <&gcc GCC_CAMSS_NRT_AXI_CLK>,
++				 <&gcc GCC_CAMSS_RT_AXI_CLK>,
++				 <&gcc GCC_CAMSS_CCI_1_CLK>,
++				 <&gcc GCC_CAMSS_CCI_1_CLK_SRC>;
++			clock-names = "cam_ahb",
++				      "top_ahb",
++				      "axi",
++				      "nrt_axi",
++				      "rt_axi",
++				      "cci",
++				      "cci_src";
++
++			assigned-clocks = <&gcc GCC_CAMSS_TOP_AHB_CLK>,
++					  <&gcc GCC_CAMSS_AXI_CLK>,
++					  <&gcc GCC_CAMSS_CCI_1_CLK>;
++			assigned-clock-rates = <80000000>, <150000000>, <37500000>;
++
++			pinctrl-0 = <&cci2_default>;
++			pinctrl-1 = <&cci2_sleep>;
++			pinctrl-names = "default", "sleep";
++
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			status = "disabled";
++
++			cci1_i2c0: i2c-bus@0 {
++				reg = <0>;
++				clock-frequency = <400000>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++			};
++		};
++
+ 		remoteproc_mss: remoteproc@6080000 {
+ 			compatible = "qcom,sm6375-mpss-pas";
+ 			reg = <0x0 0x06080000 0x0 0x10000>;

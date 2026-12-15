@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="video4linux", ATTR{name}=="dw9768*", RUN+="/usr/bin/v4l2-ctl -d $devnode -c focus_absolute=525"

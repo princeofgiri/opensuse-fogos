@@ -141,6 +141,10 @@ if [ -f "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-audio.conf" ]; then
     install -Dm644 "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-audio.conf" \
         "$ROOTFS_DIR/etc/wireplumber/wireplumber.conf.d/51-fogos-audio.conf"
 fi
+if [ -f "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-camera.conf" ]; then
+    install -Dm644 "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-camera.conf" \
+        "$ROOTFS_DIR/etc/wireplumber/wireplumber.conf.d/51-fogos-camera.conf"
+fi
 
 if [ -d "$SHIMS_STAGING/usr/bin" ]; then
     cp -a "$SHIMS_STAGING/usr/bin/"* "$ROOTFS_DIR/usr/bin/" 2>/dev/null || true
@@ -197,7 +201,8 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
-        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject \
+        v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire snapshot
 fi
 
 getent group wheel >/dev/null || groupadd -r wheel

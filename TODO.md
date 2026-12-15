@@ -2,9 +2,35 @@
 
 ## terbuka
 
-- *(Belum ada item prioritas terbuka — audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate + auto-brightness, suspend `s2idle` / manajemen daya, motor getar/haptics, GPS + GeoClue2, dan Waydroid Android container sudah terpasang & terverifikasi.)*
+- [ ] **LED Flash Kamera (`aw36514` / `ocp81375` @ `0x63`) & Continuous Autofocus (CDAF)** *(opsional / lanjutan)*:
+  - LED Flash I2C (`aw36514`/`ocp81375`, `CONFIG_LEDS_SY7802`) dan loop CDAF di `libcamera` belum diaktifkan; kamera utama memakai fokus tetap hyperfocal VCM `focus_absolute=525` (~0,6 m–tak hingga).
+- *(Seluruh item utama sudah beres: audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate + auto-brightness, suspend `s2idle` / manajemen daya, motor getar/haptics, GPS + GeoClue2, Waydroid, dan seluruh 3 kamera belakang utama + makro + depan.)*
 
 ## selesai
+- [x] **Kamera Fase 4 — Kamera Depan (`s5k3p9`), Makro (`sc202acs`), VCM Hyperfocal (`gt9764`/`dw9768`), & Aplikasi `snapshot`** (15 Des 2026, `[VERIFIED]`):
+  - **Kamera Depan ([0052-media-i2c-add-mot-fogos-front-sensor-driver.patch](kernel/patches/0052-media-i2c-add-mot-fogos-front-sensor-driver.patch))**:
+    - Driver `mot_fogos_front` mendukung deteksi otomatis dua varian SKU depan (`ov16a1q` `0x1641` dan `s5k3p9` `0x3109`); unit fisik terdeteksi sebagai **`s5k3p9 (0x3109)`** pada `cci1_i2c0` (`2-0010` -> `csiphy3` 4-lane, `2320x1740`, 30 FPS).
+    - **Trial gagal & perbaikan**: `0x0101 = 0x03` (mirror+flip) sempat memutar sensor mentah 180° dari DT `rotation = <270>` dan menggeser fase Bayer sehingga warna kulit/objek kebiruan; mengubah `0x0101` ke `0x00` menyelaraskan orientasi dengan `rotation = <270>` dan memulihkan warna `SGRBG10_1X10` natural.
+  - **Kamera Makro ([0051-media-i2c-add-sc202acs-sensor-driver.patch](kernel/patches/0051-media-i2c-add-sc202acs-sensor-driver.patch))**:
+    - Driver `sc202acs` terdeteksi **`SC202ACS (0xeb52)`** pada `cci0_i2c1` (`1-0036` -> `csiphy2` 1-lane, `1600x1200`, 30 FPS).
+    - **Trial gagal & perbaikan**:
+      1. `V4L2_CID_HBLANK` memicu `-EINVAL` saat `__v4l2_ctrl_handler_setup` (berlaku juga pada `mot_fogos_front`) — ditandai `V4L2_CTRL_FLAG_READ_ONLY`.
+      2. Register `0x3221 = 0x66` menyebabkan makro terbalik 180° dibanding kamera utama dan tabel Bayer `SGRBG10_1X10` menimbulkan tint ungu/magenta; mengubah `0x3221 = 0x00` + `MEDIA_BUS_FMT_SRGGB10_1X10` memulihkan warna natural dan orientasi searah `rotation = <90>`.
+      3. Kontrol `V4L2_CID_ANALOGUE_GAIN` (`0..31`) sebelumnya menulis langsung ke `0x3e09` sehingga gambar berkedip di `plasma-camera`; dari disassembly `com.qti.sensor.mot_sc202acs.so`, gain memakai pasangan `0x3e09` (coarse `0x00`/`0x01`/`0x03`/`0x07`/`0x0f`) + `0x3e07` (fine `128..255`). Diperbaiki dengan skala linear `128..2048` (`1x..16x`) dan diverifikasi stabil/monoton sepanjang 25 frame.
+  - **VCM Fokus `gt9764` (`dw9768 0-000c`) & Sinkronisasi Rootfs**:
+    - `libcamera` membuka `/dev/v4l-subdev22` saat streaming tetapi `SimplePipeline` tidak menggerakkan fokus otomatis sehingga default `0` membuat foto buram (`image_0002.jpg`, `image_0003.jpg` di `250`). Focus sweep `0..850` membuktikan bidang tajam jarak ~0,6–3 m+ berada di DAC **`520–540`**.
+    - Dipasang aturan permanen [99-fogos-camera.rules](device/udev/99-fogos-camera.rules) (`focus_absolute=525` otomatis saat boot/add), dipasang `snapshot` (`51.0-1.1`) + [51-fogos-camera.conf](device/alsa/wireplumber/51-fogos-camera.conf) (alias `Rear Cam (50MP)` default prioritas 850, `Front Cam`, `Macro Cam (2MP)`), serta diperbarui [scripts/build-rootfs.sh](scripts/build-rootfs.sh).
+- [x] **Kamera Utama Belakang (`s5kjns 0-0056` + `qcom-camss` TFE340/CSID340 + `libcamera` GPU Debayer + `plasma-camera`)** (15 Des 2026, `[VERIFIED]`):
+  - **Bring-up Fase 1–2**:
+    - CCI0/CCI1 + regulator (`L3A` DVDD, `L13A` VIO, `gpio8` AVDD, `gpio49` DOVDD, `gpio51` AFVDD) + MCLK0/reset pinctrl; chip ID sensor utama terverifikasi `0x38ee` (**S5KJNS**) + EEPROM `at24 0-0050`.
+    - Backport `qcom-camss` TFE340/CSID340 (`CAMSS_6375`) ke `6.12.16` ([0049-media-qcom-camss-add-tfe340-and-sm6375.patch](kernel/patches/0049-media-qcom-camss-add-tfe340-and-sm6375.patch), [0050-arm64-dts-qcom-sm6375-add-camss-node.patch](kernel/patches/0050-arm64-dts-qcom-sm6375-add-camss-node.patch), [sm6375-motorola-fogos.dts](kernel/sm6375-motorola-fogos.dts)): guard NULL pointer `csid->testgen_mode` ketika testgen off, batasi rate `vfe_res_6375` maksimal `300 MHz` (`GPLL0`) agar tidak memicu `gpll10 failed to enable (-110)`, aktifkan `TFE_RDI_MODULE_CFG_EN`, serta pertahankan `vfe_bpl_align_rdi = 8` (stride hardware RDI PLAIN64 `5104` B/baris).
+  - **Trial gagal & akar masalah**:
+    - Mode `8160x6144` menghasilkan timeout 0 frame (`pkts=0` di CSID0) pada sensor `s5kjns` (`0x38ee`), sementara `mot_fogor_s5kjns_qtech.bin` memang hanya mendefinisikan `4080x3072` ke bawah; selain itu `plasma-camera` memilih mode terbesar `8152x6144 ABGR8888` (~191 MiB/buffer) sehingga `DmaBufAllocator` gagal `-EINVAL` melewati batas default `udmabuf` (`size_limit_mb=64`).
+    - `s5kjn1_get_selection()` upstream memiliki bug (`sel->r.height = width`) dan belum melayani `V4L2_SEL_TGT_CROP_DEFAULT`/`V4L2_SEL_TGT_NATIVE_SIZE`, serta paket `libcamera-ipa` belum terpasang sehingga `wireplumber` gagal membuat `SoftwareIsp`.
+  - **Perbaikan ([0048-media-i2c-add-s5kjn1-sensor-driver.patch](kernel/patches/0048-media-i2c-add-s5kjn1-sensor-driver.patch)) & Verifikasi**:
+    - Membatasi `s5kjns` (`0x38ee`) ke mode native `4080x3072` (30 FPS) dan memperbaiki `s5kjn1_get_selection()`; memasang `v4l-utils`, `libcamera-cam`, dan `libcamera-ipa` di HP.
+    - Uji RAW `/dev/video0` `4080x3072` `'pgAA'` (`SGRBG10P`): `pkts=116114 ecc=0x0 crc=0x0`, SMPTE Color Bars (`SGRBG10P`) terverifikasi bit-exact.
+    - Uji `libcamera` `cam -c 1 --capture=3 -s width=4072,height=3072` & `plasma-camera`: `SimplePipeline` + `ipa_softisp.so` + OpenGL ES `FD619` GPU debayer sukses merekam `4072x3072 ABGR8888` pada `29.6–30.5 FPS` dan `plasma-camera` terbuka tanpa error `DmaBufAllocator`/`V4L2` *(uji preview visual layar menunggu konfirmasi user)*.
 - [x] **Waydroid (`LineageOS 20.0 VANILLA arm64`)** (14 Des 2026, `[VERIFIED]`):
   - **Prasyarat kernel & paket**: kernel `6.12.16` sudah menyediakan `/dev/binder`, `/dev/hwbinder`, `/dev/vndbinder`, `CONFIG_PSI=y`, `/dev/dri/renderD128` (Adreno 619 `freedreno`), serta modul `squashfs`/`overlay`/`bridge`/`veth`/`nf_nat`/`iptable_nat`/`xt_MASQUERADE` (autoload via [waydroid.conf](device/modules-load.d/waydroid.conf)). Paket `waydroid` (`1.6.3-9.1`) dan dependensi (`libgbinder1`, `python313-gbinder`, `lxc`, `dnsmasq`, `nftables`, dll.) dipasang dari repo OBS `Emulators:Waydroid` tanpa menarik `minder-dkms` atau `selinux-policy-targeted`.
   - **Verifikasi**: `waydroid init -s VANILLA` selesai (`system.img` + `vendor.img`), `waydroid-container.service` aktif, `waydroid-session` berjalan di `wayland-1`, `sys.boot_completed = 1`, resolusi portrait `719x1498` (`density 315`), NAT `nftables` (`192.168.240.112`), serta `ping 1.1.1.1` & `ping google.com` dari dalam container berhasil `0% packet loss`.

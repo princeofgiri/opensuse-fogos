@@ -39,3 +39,9 @@
 0044-pinctrl-qcom-msm-claim-egpio-ownership-when-present.patch
 0045-asoc-qcom-sm8250-allow-mono-tx-codec-dma.patch
 0046-input-misc-pm8xxx-vibrator-fix-drv2-shift-and-vmax.patch
+0047-arm64-dts-qcom-sm6375-add-cci-nodes.patch
+0048-media-i2c-add-s5kjn1-sensor-driver.patch
+0049-media-qcom-camss-add-tfe340-and-sm6375.patch
+0050-arm64-dts-qcom-sm6375-add-camss-node.patch
+0051-media-i2c-add-sc202acs-sensor-driver.patch
+0052-media-i2c-add-mot-fogos-front-sensor-driver.patch
