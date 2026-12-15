@@ -1,0 +1,610 @@
+From: Prince of Giri <fogos@example.com>
+Date: Tue, 15 Dec 2026 12:58:00 +0700
+Subject: [PATCH] leds: flash: add Awinic AW36514 / OCS OCP81375 driver
+
+Add a dual-channel I2C flash and torch LED driver supporting the Awinic
+AW36514 (chip ID 0x3a), OCS OCP81375 (chip ID 0x0a), and compatible TI
+LM3644 controllers.
+
+On Motorola Moto G34 5G (fogos), the rear camera flash controller sits on
+cci0_i2c1 at 0x63 with both LED1 and LED2 outputs wired.  Register a
+standard led_classdev_flash node (white:flash) so sysfs, feedbackd, and
+Plasma Mobile's flashlight quick setting can control torch brightness and
+flash strobe safely.
+
+Signed-off-by: Prince of Giri <fogos@example.com>
+---
+--- a/drivers/leds/flash/Kconfig
++++ b/drivers/leds/flash/Kconfig
+@@ -20,6 +20,14 @@
+ 	  controller. V4L2 flash API is provided as well if
+ 	  CONFIG_V4L2_FLASH_API is enabled.
+ 
++config LEDS_AW36514
++	tristate "LED support for AW36514 and OCP81375 flash LED controllers"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  This option enables support for the Awinic AW36514 and OCS OCP81375
++	  dual-channel flash and torch LED controllers over I2C.
++
+ config LEDS_KTD2692
+ 	tristate "LED support for Kinetic KTD2692 flash LED controller"
+ 	depends on OF
+--- a/drivers/leds/flash/Makefile
++++ b/drivers/leds/flash/Makefile
+@@ -4,6 +4,7 @@
+ obj-$(CONFIG_LEDS_MT6370_FLASH)	+= leds-mt6370-flash.o
+ obj-$(CONFIG_LEDS_AAT1290)	+= leds-aat1290.o
+ obj-$(CONFIG_LEDS_AS3645A)	+= leds-as3645a.o
++obj-$(CONFIG_LEDS_AW36514)	+= leds-aw36514.o
+ obj-$(CONFIG_LEDS_KTD2692)	+= leds-ktd2692.o
+ obj-$(CONFIG_LEDS_LM3601X)	+= leds-lm3601x.o
+ obj-$(CONFIG_LEDS_MAX77693)	+= leds-max77693.o
+--- /dev/null
++++ b/drivers/leds/flash/leds-aw36514.c
+@@ -0,0 +1,564 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Dual-channel I2C flash/torch LED driver for Awinic AW36514,
++ * OCS OCP81375, and compatible TI LM3644 controllers.
++ */
++
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/led-class-flash.h>
++#include <linux/leds.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/property.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++
++#define AW36514_MAX_CHANNELS		2
++
++#define AW36514_REG_ENABLE		0x01
++#define AW36514_REG_IVFM		0x02
++#define AW36514_REG_FLASH_LED1		0x03
++#define AW36514_REG_FLASH_LED2		0x04
++#define AW36514_REG_TORCH_LED1		0x05
++#define AW36514_REG_TORCH_LED2		0x06
++#define AW36514_REG_BOOST_CFG		0x07
++#define AW36514_REG_TIMING		0x08
++#define AW36514_REG_FLAGS1		0x0a
++#define AW36514_REG_FLAGS2		0x0b
++#define AW36514_REG_DEV_ID		0x0c
++
++#define AW36514_LED1_EN			BIT(0)
++#define AW36514_LED2_EN			BIT(1)
++#define AW36514_LEDS_MASK		GENMASK(1, 0)
++#define AW36514_MODE_SHIFT		2
++#define AW36514_MODE_MASK		GENMASK(3, 2)
++#define AW36514_ENABLE_CTRL_MASK	(AW36514_MODE_MASK | AW36514_LEDS_MASK)
++
++#define AW36514_MODE_STANDBY		0x00
++#define AW36514_MODE_TORCH		(0x02 << AW36514_MODE_SHIFT)
++#define AW36514_MODE_FLASH		(0x03 << AW36514_MODE_SHIFT)
++
++#define AW36514_TIMEOUT_MASK		GENMASK(3, 0)
++#define AW36514_TIMEOUT_MIN_US		40000U
++#define AW36514_TIMEOUT_STEP_US		40000U
++#define AW36514_TIMEOUT_LOWER_MAX_US	400000U
++#define AW36514_TIMEOUT_MAX_US		1600000U
++#define AW36514_TIMEOUT_UPPER_STEP_US	200000U
++
++#define AW36514_FLAG1_TIMEOUT		BIT(0)
++#define AW36514_FLAG1_UVLO		BIT(1)
++#define AW36514_FLAG1_THERM_SHUTDOWN	BIT(2)
++#define AW36514_FLAG1_THERM_CURR	BIT(3)
++#define AW36514_FLAG1_LED2_SHORT	BIT(4)
++#define AW36514_FLAG1_LED1_SHORT	BIT(5)
++#define AW36514_FLAG1_IVFM_TRIP		BIT(6)
++#define AW36514_FLAG1_OVP		BIT(7)
++
++#define AW36514_FLAG2_LED2_OPEN		BIT(1)
++#define AW36514_FLAG2_LED1_OPEN		BIT(2)
++
++#define AW36514_DEVID_OCP81375		0x0a
++#define AW36514_DEVID_AW36514		0x3a
++
++#define AW36514_DEFAULT_TORCH_UA	150000U
++#define AW36514_DEFAULT_FLASH_UA	1000000U
++#define AW36514_DEFAULT_TIMEOUT_US	400000U
++
++struct aw36514_chip_cfg {
++	const char *name;
++	u32 torch_min_ua;
++	u32 torch_step_ua;
++	u32 flash_min_ua;
++	u32 flash_step_ua;
++	u8 max_reg;
++};
++
++static const struct aw36514_chip_cfg ocp81375_cfg = {
++	.name = "OCP81375",
++	.torch_min_ua = 3900,
++	.torch_step_ua = 3900,
++	.flash_min_ua = 15630,
++	.flash_step_ua = 15630,
++	.max_reg = 0x7f,
++};
++
++static const struct aw36514_chip_cfg aw36514_cfg = {
++	.name = "AW36514",
++	.torch_min_ua = 1510,
++	.torch_step_ua = 2940,
++	.flash_min_ua = 1510,
++	.flash_step_ua = 5870,
++	.max_reg = 0xff,
++};
++
++struct aw36514_led {
++	struct led_classdev_flash fled_cdev;
++	struct aw36514 *chip;
++	u8 ch_mask;
++	u32 torch_max_ua;
++	u32 flash_max_ua;
++	u32 flash_timeout_us;
++	u32 last_fault;
++};
++
++struct aw36514 {
++	struct device *dev;
++	struct regmap *regmap;
++	struct mutex lock;
++	struct gpio_desc *enable_gpio;
++	struct regulator *vin_regulator;
++	const struct aw36514_chip_cfg *cfg;
++	u8 torch_active_mask;
++	u8 flash_active_mask;
++	int num_leds;
++	struct aw36514_led leds[] __counted_by(num_leds);
++};
++
++static struct aw36514_led *flcdev_to_aw36514_led(struct led_classdev_flash *fl)
++{
++	return container_of(fl, struct aw36514_led, fled_cdev);
++}
++
++static bool aw36514_volatile_reg(struct device *dev, unsigned int reg)
++{
++	return reg == AW36514_REG_FLAGS1 || reg == AW36514_REG_FLAGS2 ||
++	       reg == AW36514_REG_ENABLE;
++}
++
++static const struct regmap_config aw36514_regmap_cfg = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = AW36514_REG_DEV_ID,
++	.volatile_reg = aw36514_volatile_reg,
++	.cache_type = REGCACHE_NONE,
++};
++
++static u8 aw36514_ua_to_reg(u32 ua, u32 min_ua, u32 step_ua, u8 max_reg)
++{
++	if (ua <= min_ua)
++		return 0;
++	return min_t(u32, (ua - min_ua) / step_ua, max_reg);
++}
++
++static int aw36514_write_channel_regs(struct aw36514 *chip, u8 ch_mask,
++				      u8 reg_led1, u8 reg_led2, u8 val)
++{
++	int ret = 0;
++
++	if (ch_mask & AW36514_LED1_EN) {
++		ret = regmap_write(chip->regmap, reg_led1, val);
++		if (ret)
++			return ret;
++	}
++	if (ch_mask & AW36514_LED2_EN)
++		ret = regmap_write(chip->regmap, reg_led2, val);
++
++	return ret;
++}
++
++static int aw36514_read_faults_locked(struct aw36514_led *led)
++{
++	struct aw36514 *chip = led->chip;
++	unsigned int f1 = 0, f2 = 0;
++	int ret;
++
++	ret = regmap_read(chip->regmap, AW36514_REG_FLAGS1, &f1);
++	if (ret)
++		return ret;
++	ret = regmap_read(chip->regmap, AW36514_REG_FLAGS2, &f2);
++	if (ret)
++		return ret;
++
++	led->last_fault = 0;
++	if (f1 & AW36514_FLAG1_TIMEOUT)
++		led->last_fault |= LED_FAULT_TIMEOUT;
++	if (f1 & AW36514_FLAG1_OVP)
++		led->last_fault |= LED_FAULT_OVER_VOLTAGE;
++	if (f1 & (AW36514_FLAG1_THERM_SHUTDOWN | AW36514_FLAG1_THERM_CURR))
++		led->last_fault |= LED_FAULT_OVER_TEMPERATURE;
++	if (f1 & (AW36514_FLAG1_LED1_SHORT | AW36514_FLAG1_LED2_SHORT))
++		led->last_fault |= LED_FAULT_SHORT_CIRCUIT;
++	if (f1 & AW36514_FLAG1_UVLO)
++		led->last_fault |= LED_FAULT_UNDER_VOLTAGE;
++	if (f1 & AW36514_FLAG1_IVFM_TRIP)
++		led->last_fault |= LED_FAULT_INPUT_VOLTAGE;
++	if (f2 & (AW36514_FLAG2_LED1_OPEN | AW36514_FLAG2_LED2_OPEN))
++		led->last_fault |= LED_FAULT_INDICATOR;
++
++	return 0;
++}
++
++static int aw36514_update_enable_locked(struct aw36514 *chip)
++{
++	u8 mode = AW36514_MODE_STANDBY;
++	u8 leds = chip->flash_active_mask ?: chip->torch_active_mask;
++
++	if (chip->flash_active_mask)
++		mode = AW36514_MODE_FLASH;
++	else if (chip->torch_active_mask)
++		mode = AW36514_MODE_TORCH;
++
++	/* Preserve upper control bits (e.g. POR bit 7) and update mode/LEDs. */
++	return regmap_update_bits(chip->regmap, AW36514_REG_ENABLE,
++				  AW36514_ENABLE_CTRL_MASK, mode | leds);
++}
++
++static int aw36514_torch_brightness_set(struct led_classdev *cdev,
++					enum led_brightness brightness)
++{
++	struct led_classdev_flash *fl = lcdev_to_flcdev(cdev);
++	struct aw36514_led *led = flcdev_to_aw36514_led(fl);
++	struct aw36514 *chip = led->chip;
++	int ret;
++
++	mutex_lock(&chip->lock);
++
++	if (chip->flash_active_mask) {
++		ret = -EBUSY;
++		goto unlock;
++	}
++
++	if (brightness == LED_OFF) {
++		chip->torch_active_mask &= ~led->ch_mask;
++		ret = aw36514_update_enable_locked(chip);
++		goto unlock;
++	}
++
++	ret = aw36514_write_channel_regs(chip, led->ch_mask,
++					 AW36514_REG_TORCH_LED1,
++					 AW36514_REG_TORCH_LED2,
++					 min_t(u32, brightness - 1, chip->cfg->max_reg));
++	if (ret)
++		goto unlock;
++
++	chip->torch_active_mask |= led->ch_mask;
++	ret = aw36514_update_enable_locked(chip);
++
++unlock:
++	mutex_unlock(&chip->lock);
++	return ret;
++}
++
++static int aw36514_flash_brightness_set(struct led_classdev_flash *fl, u32 brightness)
++{
++	struct aw36514_led *led = flcdev_to_aw36514_led(fl);
++	struct aw36514 *chip = led->chip;
++	u8 reg_val;
++	int ret;
++
++	reg_val = aw36514_ua_to_reg(brightness, chip->cfg->flash_min_ua,
++				    chip->cfg->flash_step_ua, chip->cfg->max_reg);
++
++	mutex_lock(&chip->lock);
++	ret = aw36514_write_channel_regs(chip, led->ch_mask,
++					 AW36514_REG_FLASH_LED1,
++					 AW36514_REG_FLASH_LED2, reg_val);
++	mutex_unlock(&chip->lock);
++	return ret;
++}
++
++static u8 aw36514_timeout_to_reg(u32 timeout_us)
++{
++	if (timeout_us <= AW36514_TIMEOUT_LOWER_MAX_US)
++		return (timeout_us / AW36514_TIMEOUT_STEP_US) - 1;
++	return min_t(u32, 9 + (timeout_us - AW36514_TIMEOUT_LOWER_MAX_US) /
++		     AW36514_TIMEOUT_UPPER_STEP_US, 0x0f);
++}
++
++static int aw36514_strobe_set(struct led_classdev_flash *fl, bool state)
++{
++	struct aw36514_led *led = flcdev_to_aw36514_led(fl);
++	struct aw36514 *chip = led->chip;
++	int ret;
++
++	mutex_lock(&chip->lock);
++
++	if (chip->torch_active_mask) {
++		ret = -EBUSY;
++		goto unlock;
++	}
++
++	if (state) {
++		ret = regmap_update_bits(chip->regmap, AW36514_REG_TIMING,
++					 AW36514_TIMEOUT_MASK,
++					 aw36514_timeout_to_reg(led->flash_timeout_us));
++		if (ret)
++			goto unlock;
++		chip->flash_active_mask |= led->ch_mask;
++	} else {
++		chip->flash_active_mask &= ~led->ch_mask;
++	}
++
++	ret = aw36514_update_enable_locked(chip);
++	if (!ret)
++		aw36514_read_faults_locked(led);
++
++unlock:
++	mutex_unlock(&chip->lock);
++	return ret;
++}
++
++static int aw36514_strobe_get(struct led_classdev_flash *fl, bool *state)
++{
++	struct aw36514_led *led = flcdev_to_aw36514_led(fl);
++	struct aw36514 *chip = led->chip;
++
++	mutex_lock(&chip->lock);
++	*state = !!(chip->flash_active_mask & led->ch_mask);
++	mutex_unlock(&chip->lock);
++	return 0;
++}
++
++static int aw36514_timeout_set(struct led_classdev_flash *fl, u32 timeout)
++{
++	struct aw36514_led *led = flcdev_to_aw36514_led(fl);
++
++	mutex_lock(&led->chip->lock);
++	led->flash_timeout_us = clamp_t(u32, timeout, AW36514_TIMEOUT_MIN_US,
++					AW36514_TIMEOUT_MAX_US);
++	mutex_unlock(&led->chip->lock);
++	return 0;
++}
++
++static int aw36514_fault_get(struct led_classdev_flash *fl, u32 *fault)
++{
++	struct aw36514_led *led = flcdev_to_aw36514_led(fl);
++	int ret;
++
++	mutex_lock(&led->chip->lock);
++	ret = aw36514_read_faults_locked(led);
++	*fault = led->last_fault;
++	mutex_unlock(&led->chip->lock);
++	return ret;
++}
++
++static const struct led_flash_ops aw36514_flash_ops = {
++	.flash_brightness_set = aw36514_flash_brightness_set,
++	.strobe_set = aw36514_strobe_set,
++	.strobe_get = aw36514_strobe_get,
++	.timeout_set = aw36514_timeout_set,
++	.fault_get = aw36514_fault_get,
++};
++
++static int aw36514_register_led(struct aw36514 *chip, struct aw36514_led *led,
++				struct fwnode_handle *fwnode)
++{
++	struct led_init_data init_data = {};
++	struct led_classdev *cdev = &led->fled_cdev.led_cdev;
++	struct led_flash_setting *s;
++	const struct aw36514_chip_cfg *cfg = chip->cfg;
++	u8 max_torch_reg;
++
++	led->fled_cdev.ops = &aw36514_flash_ops;
++
++	s = &led->fled_cdev.brightness;
++	s->min = cfg->flash_min_ua;
++	s->max = led->flash_max_ua;
++	s->step = cfg->flash_step_ua;
++	s->val = led->flash_max_ua;
++
++	s = &led->fled_cdev.timeout;
++	s->min = AW36514_TIMEOUT_MIN_US;
++	s->max = AW36514_TIMEOUT_LOWER_MAX_US;
++	s->step = AW36514_TIMEOUT_STEP_US;
++	s->val = led->flash_timeout_us;
++
++	max_torch_reg = aw36514_ua_to_reg(led->torch_max_ua, cfg->torch_min_ua,
++					  cfg->torch_step_ua, cfg->max_reg);
++
++	cdev->brightness_set_blocking = aw36514_torch_brightness_set;
++	cdev->max_brightness = max_torch_reg + 1;
++	cdev->flags |= LED_DEV_CAP_FLASH;
++
++	init_data.fwnode = fwnode;
++	if (!fwnode) {
++		init_data.devicename = "white";
++		init_data.default_label = "flash";
++	}
++
++	return devm_led_classdev_flash_register_ext(chip->dev, &led->fled_cdev,
++						    &init_data);
++}
++
++static int aw36514_parse_child(struct aw36514 *chip, struct aw36514_led *led,
++			       struct fwnode_handle *child)
++{
++	u32 sources[AW36514_MAX_CHANNELS];
++	int nsrc, i;
++
++	led->chip = chip;
++	led->torch_max_ua = AW36514_DEFAULT_TORCH_UA;
++	led->flash_max_ua = AW36514_DEFAULT_FLASH_UA;
++	led->flash_timeout_us = AW36514_DEFAULT_TIMEOUT_US;
++
++	if (!child) {
++		led->ch_mask = AW36514_LED1_EN | AW36514_LED2_EN;
++		return 0;
++	}
++
++	nsrc = fwnode_property_count_u32(child, "led-sources");
++	if (nsrc > 0 && nsrc <= AW36514_MAX_CHANNELS) {
++		fwnode_property_read_u32_array(child, "led-sources", sources, nsrc);
++		for (i = 0; i < nsrc; i++) {
++			if (sources[i] < AW36514_MAX_CHANNELS)
++				led->ch_mask |= BIT(sources[i]);
++		}
++	}
++	if (!led->ch_mask)
++		led->ch_mask = AW36514_LED1_EN | AW36514_LED2_EN;
++
++	fwnode_property_read_u32(child, "led-max-microamp", &led->torch_max_ua);
++	fwnode_property_read_u32(child, "flash-max-microamp", &led->flash_max_ua);
++	fwnode_property_read_u32(child, "flash-max-timeout-us", &led->flash_timeout_us);
++
++	return 0;
++}
++
++static void aw36514_disable_action(void *data)
++{
++	struct aw36514 *chip = data;
++
++	if (chip->regmap)
++		regmap_update_bits(chip->regmap, AW36514_REG_ENABLE,
++				   AW36514_ENABLE_CTRL_MASK, AW36514_MODE_STANDBY);
++	if (chip->enable_gpio)
++		gpiod_set_value_cansleep(chip->enable_gpio, 0);
++	if (chip->vin_regulator)
++		regulator_disable(chip->vin_regulator);
++}
++
++static int aw36514_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct aw36514 *chip;
++	struct fwnode_handle *child;
++	unsigned int dev_id = 0;
++	size_t count;
++	int idx = 0, ret;
++
++	count = device_get_child_node_count(dev);
++	if (!count)
++		count = 1;
++	if (count > AW36514_MAX_CHANNELS)
++		return -EINVAL;
++
++	chip = devm_kzalloc(dev, struct_size(chip, leds, count), GFP_KERNEL);
++	if (!chip)
++		return -ENOMEM;
++
++	chip->dev = dev;
++	chip->num_leds = count;
++	i2c_set_clientdata(client, chip);
++	mutex_init(&chip->lock);
++
++	chip->enable_gpio = devm_gpiod_get_optional(dev, "enable", GPIOD_OUT_LOW);
++	if (IS_ERR(chip->enable_gpio))
++		return dev_err_probe(dev, PTR_ERR(chip->enable_gpio),
++				     "Failed to get enable GPIO\n");
++
++	chip->vin_regulator = devm_regulator_get_optional(dev, "vin");
++	if (IS_ERR(chip->vin_regulator)) {
++		if (PTR_ERR(chip->vin_regulator) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(chip->vin_regulator),
++					     "Failed to get vin regulator\n");
++		chip->vin_regulator = NULL;
++	}
++
++	if (chip->vin_regulator) {
++		ret = regulator_enable(chip->vin_regulator);
++		if (ret)
++			return ret;
++	}
++
++	if (chip->enable_gpio) {
++		gpiod_set_value_cansleep(chip->enable_gpio, 1);
++		usleep_range(200, 400);
++	}
++
++	ret = devm_add_action_or_reset(dev, aw36514_disable_action, chip);
++	if (ret)
++		return ret;
++
++	chip->regmap = devm_regmap_init_i2c(client, &aw36514_regmap_cfg);
++	if (IS_ERR(chip->regmap))
++		return PTR_ERR(chip->regmap);
++
++	ret = regmap_read(chip->regmap, AW36514_REG_DEV_ID, &dev_id);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to read flash chip ID\n");
++
++	if (dev_id == AW36514_DEVID_AW36514)
++		chip->cfg = &aw36514_cfg;
++	else
++		chip->cfg = &ocp81375_cfg;
++
++	dev_info(dev, "detected %s flash controller (id=0x%02x)\n",
++		 chip->cfg->name, dev_id);
++
++	regmap_update_bits(chip->regmap, AW36514_REG_ENABLE,
++			   AW36514_ENABLE_CTRL_MASK, AW36514_MODE_STANDBY);
++
++	if (device_get_child_node_count(dev) == 0) {
++		aw36514_parse_child(chip, &chip->leds[0], NULL);
++		return aw36514_register_led(chip, &chip->leds[0], NULL);
++	}
++
++	device_for_each_child_node(dev, child) {
++		if (idx >= chip->num_leds) {
++			fwnode_handle_put(child);
++			break;
++		}
++		aw36514_parse_child(chip, &chip->leds[idx], child);
++		ret = aw36514_register_led(chip, &chip->leds[idx], child);
++		if (ret) {
++			fwnode_handle_put(child);
++			return ret;
++		}
++		idx++;
++	}
++
++	return 0;
++}
++
++static void aw36514_shutdown(struct i2c_client *client)
++{
++	struct aw36514 *chip = i2c_get_clientdata(client);
++
++	if (chip && chip->regmap)
++		regmap_update_bits(chip->regmap, AW36514_REG_ENABLE,
++				   AW36514_ENABLE_CTRL_MASK, AW36514_MODE_STANDBY);
++}
++
++static const struct i2c_device_id aw36514_i2c_id[] = {
++	{ "aw36514" },
++	{ "ocp81375" },
++	{ "lm3644" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, aw36514_i2c_id);
++
++static const struct of_device_id aw36514_of_match[] = {
++	{ .compatible = "awinic,aw36514" },
++	{ .compatible = "ocs,ocp81375" },
++	{ .compatible = "ti,lm3644" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, aw36514_of_match);
++
++static struct i2c_driver aw36514_i2c_driver = {
++	.driver = {
++		.name = "leds-aw36514",
++		.of_match_table = aw36514_of_match,
++	},
++	.probe = aw36514_probe,
++	.shutdown = aw36514_shutdown,
++	.id_table = aw36514_i2c_id,
++};
++module_i2c_driver(aw36514_i2c_driver);
++
++MODULE_AUTHOR("Prince of Giri <fogos@example.com>");
++MODULE_DESCRIPTION("AW36514 / OCP81375 dual flash LED driver");
++MODULE_LICENSE("GPL");

@@ -102,6 +102,13 @@ install -m 0755 "$PROJECT_DIR/device/scripts/fogos-modem-provision.sh" "$ROOTFS_
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-mobileshell-fix.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-mobileshell-fix.sh"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-voice-stream.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-voice-stream"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-callaudio-route.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-callaudio-route"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-flashlight-helper.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-flashlight-helper"
+install -Dm644 "$PROJECT_DIR/device/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf" \
+    "$ROOTFS_DIR/usr/share/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf"
+install -Dm644 "$PROJECT_DIR/device/dbus-1/system-services/org.kde.plasma.mobileshell.flashlighthelper.service" \
+    "$ROOTFS_DIR/usr/share/dbus-1/system-services/org.kde.plasma.mobileshell.flashlighthelper.service"
+install -Dm644 "$PROJECT_DIR/device/polkit-1/actions/org.kde.plasma.mobileshell.flashlighthelper.policy" \
+    "$ROOTFS_DIR/usr/share/polkit-1/actions/org.kde.plasma.mobileshell.flashlighthelper.policy"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-early-init.service" "$ROOTFS_DIR/etc/systemd/system/fogos-early-init.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-mobileshell-fix.service" "$ROOTFS_DIR/etc/systemd/system/fogos-mobileshell-fix.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-usb-gadget.service" "$ROOTFS_DIR/etc/systemd/system/fogos-usb-gadget.service"
@@ -201,7 +208,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
-        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject \
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot
 fi

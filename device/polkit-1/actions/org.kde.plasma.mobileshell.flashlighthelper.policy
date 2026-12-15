@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/polkit-1/1.0/policyconfig.dtd">
+<policyconfig>
+  <action id="org.kde.plasma.mobileshell.flashlighthelper.setbrightness">
+    <description>Set flashlight brightness</description>
+    <message>Authentication is required to toggle the flashlight.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

@@ -58,6 +58,7 @@ if [ ! -f "$SRC_DIR/.fogos_prepared" ]; then
     touch "$SRC_DIR/.fogos_prepared"
 fi
 
+cp "$PROJECT_DIR/kernel/sm6375-motorola-fogos.dts" "$SRC_DIR/arch/arm64/boot/dts/qcom/"
 cp "$PROJECT_DIR/kernel/config-motorola-fogos.aarch64" "$SRC_DIR/.config"
 
 echo "[*] Building kernel $KVER for arm64 with LLVM=1 (-j$JOBS)..."

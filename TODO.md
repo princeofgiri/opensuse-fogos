@@ -2,11 +2,20 @@
 
 ## terbuka
 
-- [ ] **LED Flash Kamera (`aw36514` / `ocp81375` @ `0x63`) & Continuous Autofocus (CDAF)** *(opsional / lanjutan)*:
-  - LED Flash I2C (`aw36514`/`ocp81375`, `CONFIG_LEDS_SY7802`) dan loop CDAF di `libcamera` belum diaktifkan; kamera utama memakai fokus tetap hyperfocal VCM `focus_absolute=525` (~0,6 m–tak hingga).
-- *(Seluruh item utama sudah beres: audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate + auto-brightness, suspend `s2idle` / manajemen daya, motor getar/haptics, GPS + GeoClue2, Waydroid, dan seluruh 3 kamera belakang utama + makro + depan.)*
+- [ ] **Continuous Autofocus (CDAF) Kamera Utama** *(opsional / lanjutan)*:
+  - Loop CDAF di `libcamera` belum diaktifkan; kamera utama saat ini memakai fokus tetap hyperfocal VCM `focus_absolute=525` (~0,6 m–tak hingga).
+- *(Seluruh item utama sudah beres: audio dua arah + switch speaker/mute dialer, data/SMS, Bluetooth, sensor ADSP SSC / auto-rotate + auto-brightness, suspend `s2idle` / manajemen daya, motor getar/haptics, GPS + GeoClue2, Waydroid, LED Flash/Senter, dan seluruh 3 kamera belakang utama + makro + depan.)*
 
 ## selesai
+- [x] **LED Flash / Senter Kamera (`OCP81375` / `aw36514` @ `0x63` + KAuth Helper Quick Settings Plasma Mobile)** (15 Des 2026, `[VERIFIED]`):
+  - **Hardware & Kalibrasi**: Dari `dtbo_0.dts` (`qcom,camera-flash@0`) dan probing `/dev/i2c-1` `@0x63` terdeteksi chip ID `0x0c = 0x0a` (**OCP81375**, dual LED1+LED2; regulator `L13A` / `pm6125_l13`); kalibrasi vendor `com.qti.flash.ocp81375.so` menggunakan torch `3,9 mA/step` dan flash `15,63 mA/step` (`0..0x7f`), teruji menyala fisik pada kedua LED dengan register fault `0x0a/0x0b = 0x00`.
+  - **Driver Kernel & DeviceTree**:
+    - Menambahkan driver `drivers/leds/flash/leds-aw36514.c` ([0054-leds-flash-add-aw36514-ocp81375-driver.patch](kernel/patches/0054-leds-flash-add-aw36514-ocp81375-driver.patch), `CONFIG_LEDS_AW36514=y` di [config-motorola-fogos.aarch64](kernel/config-motorola-fogos.aarch64)) dan node DT `&cci0_i2c1/flash-led-controller@63` di [sm6375-motorola-fogos.dts](kernel/sm6375-motorola-fogos.dts) yang mengekspos `/sys/class/leds/white:flash` (`max_brightness=38`, `LED_DEV_CAP_FLASH`).
+    - Memperbaiki bug di [scripts/build-kernel.sh](scripts/build-kernel.sh) yang sebelumnya hanya menyalin `sm6375-motorola-fogos.dts` saat `.fogos_prepared` belum ada, sehingga rebuild inkremental sempat menghasilkan `boot.img` tanpa node DT flash pada boot pertama.
+  - **Helper KAuth Quick Settings Plasma Mobile (`libflashlightplugin.so`)**:
+    - Paket `plasma6-mobile` openSUSE tidak menyertakan helper D-Bus `org.kde.plasma.mobileshell.flashlighthelper`, sehingga ditambahkan [fogos-flashlight-helper.py](device/scripts/fogos-flashlight-helper.py), konfigurasi D-Bus ([conf](device/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf), [service](device/dbus-1/system-services/org.kde.plasma.mobileshell.flashlighthelper.service)), serta [policy Polkit](device/polkit-1/actions/org.kde.plasma.mobileshell.flashlighthelper.policy) ke [scripts/build-rootfs.sh](scripts/build-rootfs.sh).
+    - **Trial gagal & perbaikan**: (1) `ActionReply::serialized()` Qt/KF6 memakai urutan `[QVariantMap, errorCode, type, errorDescription]` dengan `SuccessType = 2` (bukan `0` = `KAuthErrorType`); (2) `DBusHelperProxy` client mengabaikan return value normal `performAction()` dan menunggu signal D-Bus `remoteSignal(isay)` (`ActionStarted=0`, `ActionStopped=1`), sehingga helper harus memancarkan `remoteSignal` agar `KJob::exec()` tidak menggantung di UI Quick Settings.
+  - **Verifikasi**: Setelah `boot.img` hasil rebuild di-flash ke `boot_b` (`fastboot set_active b`) dan cold-boot, `dmesg` mencatat `leds-aw36514 1-0063: detected OCP81375 flash controller (id=0x0a)`, `/sys/class/leds/white:flash` (`brightness=0`, `max_brightness=38`) aktif otomatis saat boot, dan user mengonfirmasi toggle **Flashlight ON/OFF** Quick Settings serta koneksi data seluler berfungsi lancar.
 - [x] **Perbaikan Bunyi Klik/Pop Speaker (`FS1815` DAPM Power Ordering + `sm8250` FE `ignore_pmdown_time` vs `WCD937x` SoundWire DAC)** (15 Des 2026, `[VERIFIED]`):
   - **Gejala**: Setiap ada aktivitas audio singkat (seperti membuka `snapshot`/notifikasi UI setelah idle >5 detik, dan beberapa detik setelah selesai), speaker berbunyi *"tek/click"*.
   - **Akar masalah**:

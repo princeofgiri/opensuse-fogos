@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.kde.plasma.mobileshell.flashlighthelper
+Exec=/usr/libexec/fogos/fogos-flashlight-helper
+User=root
