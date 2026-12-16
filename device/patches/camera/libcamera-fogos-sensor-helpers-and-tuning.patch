@@ -1,0 +1,176 @@
+From b079f4ae05830a80eb265933b46dee7ef775edd6 Mon Sep 17 00:00:00 2001
+From: fogos <fogos@local>
+Date: Wed, 16 Dec 2026 11:40:51 +0700
+Subject: [PATCH] ipa: softisp: add fogos sensor helpers, properties, and
+ tuning files
+
+---
+ src/ipa/libipa/camera_sensor_helper.cpp       | 30 ++++++++++++++
+ src/ipa/softisp/data/meson.build              |  3 ++
+ src/ipa/softisp/data/s5k3p9.yaml              | 10 +++++
+ src/ipa/softisp/data/s5kjn1.yaml              | 11 +++++
+ src/ipa/softisp/data/sc202acs.yaml            | 10 +++++
+ .../sensor/camera_sensor_properties.cpp       | 40 +++++++++++++++++++
+ 6 files changed, 104 insertions(+)
+ create mode 100644 src/ipa/softisp/data/s5k3p9.yaml
+ create mode 100644 src/ipa/softisp/data/s5kjn1.yaml
+ create mode 100644 src/ipa/softisp/data/sc202acs.yaml
+
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index 359040e..8b5108c 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -887,6 +887,36 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov13858", CameraSensorHelperOv13858)
+ 
++class CameraSensorHelperS5k3p9 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperS5k3p9()
++	{
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 32 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("s5k3p9", CameraSensorHelperS5k3p9)
++
++class CameraSensorHelperS5kjn1 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperS5kjn1()
++	{
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 1 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("s5kjn1", CameraSensorHelperS5kjn1)
++
++class CameraSensorHelperSc202acs : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperSc202acs()
++	{
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 128 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("sc202acs", CameraSensorHelperSc202acs)
++
+ class CameraSensorHelperVd55g1 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/ipa/softisp/data/meson.build b/src/ipa/softisp/data/meson.build
+index fd9aa0f..ee68176 100644
+--- a/src/ipa/softisp/data/meson.build
++++ b/src/ipa/softisp/data/meson.build
+@@ -1,6 +1,9 @@
+ # SPDX-License-Identifier: CC0-1.0
+ 
+ conf_files = files([
++    's5k3p9.yaml',
++    's5kjn1.yaml',
++    'sc202acs.yaml',
+     'uncalibrated.yaml',
+ ])
+ 
+diff --git a/src/ipa/softisp/data/s5k3p9.yaml b/src/ipa/softisp/data/s5k3p9.yaml
+new file mode 100644
+index 0000000..99b05a2
+--- /dev/null
++++ b/src/ipa/softisp/data/s5k3p9.yaml
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Adjust:
++  - Agc:
++...
+diff --git a/src/ipa/softisp/data/s5kjn1.yaml b/src/ipa/softisp/data/s5kjn1.yaml
+new file mode 100644
+index 0000000..103f30a
+--- /dev/null
++++ b/src/ipa/softisp/data/s5kjn1.yaml
+@@ -0,0 +1,11 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Adjust:
++  - Agc:
++  - Af:
++...
+diff --git a/src/ipa/softisp/data/sc202acs.yaml b/src/ipa/softisp/data/sc202acs.yaml
+new file mode 100644
+index 0000000..99b05a2
+--- /dev/null
++++ b/src/ipa/softisp/data/sc202acs.yaml
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Adjust:
++  - Agc:
++...
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index 20cfd0b..39ec9cf 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -609,6 +609,46 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "s5k3p9", {
++			.unitCellSize = { 2000, 2000 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 1,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
++		{ "s5kjn1", {
++			.unitCellSize = { 1280, 1280 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeSolidColor, 1 },
++				{ controls::draft::TestPatternModeColorBars, 2 },
++				{ controls::draft::TestPatternModeColorBarsFadeToGray, 3 },
++				{ controls::draft::TestPatternModePn9, 4 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 1,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
++		{ "sc202acs", {
++			.unitCellSize = { 1750, 1750 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 1,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 	};
+ 
+ 	const auto it = sensorProps.find(sensor);
+-- 
+2.56.1
+

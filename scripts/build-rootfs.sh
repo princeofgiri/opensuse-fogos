@@ -265,6 +265,12 @@ Name=File Manager - Super User Mode
 NoDisplay=true
 Hidden=true
 SUAPP_EOF
+    cat > \"\$app_dir/org.kde.plasma.camera.desktop\" <<'PCAM_EOF'
+[Desktop Entry]
+Type=Application
+Name=Camera
+NoDisplay=true
+PCAM_EOF
 done
 chown -R '$FOGOS_USER:$FOGOS_USER' /home/'$FOGOS_USER'/.config /home/'$FOGOS_USER'/.local
 

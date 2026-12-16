@@ -80,6 +80,10 @@ if [ -d "$USER_HOME" ] && [ -f /usr/share/applications/systemsettings.desktop ];
         awk 'BEGIN{done=0} {print} !done && /^\[Desktop Entry\]$/ {print "NoDisplay=true\nHidden=true"; done=1}' \
             /usr/share/applications/org.kde.dolphinsu.desktop > "$USER_HOME/.local/share/applications/org.kde.dolphinsu.desktop"
     fi
+    if [ -f /usr/share/applications/org.kde.plasma.camera.desktop ]; then
+        awk 'BEGIN{done=0} {print} !done && /^\[Desktop Entry\]$/ {print "NoDisplay=true"; done=1}' \
+            /usr/share/applications/org.kde.plasma.camera.desktop > "$USER_HOME/.local/share/applications/org.kde.plasma.camera.desktop"
+    fi
     chown -R "$FOGOS_USER:$FOGOS_USER" "$USER_HOME/.local/share/applications"
 fi
 

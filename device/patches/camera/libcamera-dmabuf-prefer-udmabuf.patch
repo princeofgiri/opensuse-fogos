@@ -1,0 +1,34 @@
+From 303a521ec30adca0c6d2799a7005684595a2090b Mon Sep 17 00:00:00 2001
+From: fogos <fogos@local>
+Date: Wed, 16 Dec 2026 11:55:28 +0700
+Subject: [PATCH] dma_buf_allocator: prefer system/udmabuf over small reserved
+ CMA heap
+
+---
+ src/libcamera/dma_buf_allocator.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/libcamera/dma_buf_allocator.cpp b/src/libcamera/dma_buf_allocator.cpp
+index c673d23..14df706 100644
+--- a/src/libcamera/dma_buf_allocator.cpp
++++ b/src/libcamera/dma_buf_allocator.cpp
+@@ -41,14 +41,14 @@ struct DmaBufAllocatorInfo {
+ #endif
+ 
+ static constexpr std::array<DmaBufAllocatorInfo, 4> providerInfos = { {
++	{ DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap, "/dev/dma_heap/system" },
++	{ DmaBufAllocator::DmaBufAllocatorFlag::UDmaBuf, "/dev/udmabuf" },
+ 	/*
+ 	 * /dev/dma_heap/linux,cma is the CMA dma-heap. When the cma heap size is
+ 	 * specified on the kernel command line, this gets renamed to "reserved".
+ 	 */
+ 	{ DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap, "/dev/dma_heap/linux,cma" },
+ 	{ DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap, "/dev/dma_heap/reserved" },
+-	{ DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap, "/dev/dma_heap/system" },
+-	{ DmaBufAllocator::DmaBufAllocatorFlag::UDmaBuf, "/dev/udmabuf" },
+ } };
+ 
+ LOG_DEFINE_CATEGORY(DmaBufAllocator)
+-- 
+2.56.1
+
