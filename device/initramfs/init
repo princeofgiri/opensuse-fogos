@@ -29,8 +29,14 @@ for arg in $(cat /proc/cmdline); do
         root=*) ROOT_SPEC="${arg#root=}" ;;
         fogos.debug=1) DEBUG_SHELL="1" ;;
         fogos.usbmass=1) USB_MASS="1" ;;
+        fogos.repair=1) REPAIR="1" ;;
     esac
 done
+
+if [ "$REPAIR" = "1" ]; then
+    log "[opensuse-fogos-init] Repair mode"
+    /repair/repair.sh
+fi
 
 setup_usb_debug() {
     G="/sys/kernel/config/usb_gadget/g1"

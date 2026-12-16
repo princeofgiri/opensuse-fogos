@@ -221,7 +221,7 @@ if [ '${OFFLINE:-0}' != '1' ]; then
         ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot \
-        xdg-desktop-portal-gtk nautilus
+        xdg-desktop-portal-gtk nautilus myspell-id_ID
     LANG_PKGS=\$(comm -12 \
         <(rpm -qa --qf '%{NAME}-lang\n' | sort -u) \
         <(zypper --non-interactive --no-refresh se -t package '*-lang' | awk -F'|' 'NF >= 2 { gsub(/ /, \"\", \$2); if (\$2 ~ /-lang\$/) print \$2 }' | sort -u)) || true

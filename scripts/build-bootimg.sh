@@ -33,6 +33,7 @@ else
 fi
 [ "${DEBUG_INITRAMFS:-0}" = "1" ] && CMDLINE="$CMDLINE fogos.debug=1"
 [ "${USBMASS_INITRAMFS:-0}" = "1" ] && CMDLINE="$CMDLINE fogos.usbmass=1"
+[ "${REPAIR_INITRAMFS:-0}" = "1" ] && CMDLINE="$CMDLINE fogos.repair=1"
 
 KERNEL_WITH_DTB="$PROJECT_DIR/output/Image-dtb"
 cat "$KERNEL_IMAGE" "$DTB_FILE" > "$KERNEL_WITH_DTB"

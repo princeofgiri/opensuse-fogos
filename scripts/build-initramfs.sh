@@ -36,9 +36,15 @@ install -m 0755 "$BUSYBOX_BIN" "$STAGING/bin/busybox"
 install -m 0755 "$PROJECT_DIR/device/initramfs/init" "$STAGING/init"
 
 # Pre-create essential busybox symlinks in case kernel executes /bin/sh directly
-for cmd in sh ash mount umount switch_root mdev blkid findfs sleep cat ls mkdir ln rm echo seq ip ifconfig nc head dd sync dmesg; do
+for cmd in sh ash mount umount switch_root chroot mdev blkid findfs sleep cat ls mkdir ln rm echo seq ip ifconfig nc head dd sync dmesg cp reboot; do
     ln -sf busybox "$STAGING/bin/$cmd"
 done
+
+if [ -d "$PROJECT_DIR/output/repair" ]; then
+    mkdir -p "$STAGING/repair"
+    cp -a "$PROJECT_DIR/output/repair/." "$STAGING/repair/"
+fi
+install -m 0755 "$PROJECT_DIR/device/initramfs/repair.sh" "$STAGING/repair/repair.sh"
 
 echo "[*] Packing $OUT_CPIO..."
 (
