@@ -220,7 +220,8 @@ if [ '${OFFLINE:-0}' != '1' ]; then
         glibc-locale glibc-lang timezone \
         ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
-        gstreamer-plugins-good gstreamer-plugins-bad snapshot
+        gstreamer-plugins-good gstreamer-plugins-bad snapshot \
+        xdg-desktop-portal-gtk nautilus
     LANG_PKGS=\$(comm -12 \
         <(rpm -qa --qf '%{NAME}-lang\n' | sort -u) \
         <(zypper --non-interactive --no-refresh se -t package '*-lang' | awk -F'|' 'NF >= 2 { gsub(/ /, \"\", \$2); if (\$2 ~ /-lang\$/) print \$2 }' | sort -u)) || true
@@ -255,7 +256,17 @@ LANG=$FOGOS_LOCALE
 LANGUAGE=$FOGOS_LANGUAGE
 LOCALEEOF
 done
-chown -R '$FOGOS_USER:$FOGOS_USER' /home/'$FOGOS_USER'/.config
+for app_dir in /etc/skel/.local/share/applications /home/'$FOGOS_USER'/.local/share/applications; do
+    mkdir -p \"\$app_dir\"
+    cat > \"\$app_dir/org.kde.dolphinsu.desktop\" <<'SUAPP_EOF'
+[Desktop Entry]
+Type=Application
+Name=File Manager - Super User Mode
+NoDisplay=true
+Hidden=true
+SUAPP_EOF
+done
+chown -R '$FOGOS_USER:$FOGOS_USER' /home/'$FOGOS_USER'/.config /home/'$FOGOS_USER'/.local
 
 mkdir -p /etc/sudoers.d
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
@@ -277,6 +288,11 @@ systemctl enable fogos-mobileshell-fix.service
 systemctl --global enable fogos-callaudio-route.service
 systemctl --global enable fogos-waydroid-session.service
 systemctl --global enable fogos-notify-feedback.service
+# X11-only Plasma helper daemons crash (SIGABRT) under pure Wayland without DISPLAY
+mkdir -p /etc/systemd/user
+ln -sfn /dev/null /etc/systemd/user/plasma-gmenudbusmenuproxy.service
+ln -sfn /dev/null /etc/systemd/user/plasma-kaccess.service
+ln -sfn /dev/null /etc/systemd/user/plasma-xembedsniproxy.service
 if [ -x /usr/local/bin/hexagonrpcd ] || [ -x /usr/bin/hexagonrpcd ]; then
     systemctl enable hexagonrpcd-adsp-sensorspd.service
 fi

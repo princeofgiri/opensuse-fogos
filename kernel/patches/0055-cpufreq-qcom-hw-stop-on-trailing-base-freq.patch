@@ -1,0 +1,60 @@
+From: Prince of Giri <fogos@example.com>
+Date: Wed, 16 Dec 2026 09:58:00 +0700
+Subject: [PATCH] cpufreq: qcom-hw: stop on trailing base clock and quiet absent DT OPPs
+
+---
+--- a/drivers/cpufreq/qcom-cpufreq-hw.c
++++ b/drivers/cpufreq/qcom-cpufreq-hw.c
+@@ -103,7 +103,10 @@
+ 
+ 	ret = dev_pm_opp_adjust_voltage(cpu_dev, freq_hz, volt, volt, volt);
+ 	if (ret) {
+-		dev_err(cpu_dev, "Voltage update failed freq=%ld\n", freq_khz);
++		if (ret == -ENODEV)
++			dev_dbg(cpu_dev, "OPP freq=%ld not in DT table\n", freq_khz);
++		else
++			dev_err(cpu_dev, "Voltage update failed freq=%ld\n", freq_khz);
+ 		return ret;
+ 	}
+ 
+@@ -252,13 +255,24 @@
+ 		else
+ 			freq = cpu_hw_rate / 1000;
+ 
++		/*
++		 * An unprogrammed/sentinel zero row drops back to base clock
++		 * after higher frequencies; stop before appending a trailing
++		 * lower frequency that breaks cpufreq_cooling table ordering.
++		 */
++		if (i > 0 && freq < prev_freq)
++			break;
++
+ 		if (freq != prev_freq && core_count != LUT_TURBO_IND) {
+-			if (!qcom_cpufreq_update_opp(cpu_dev, freq, volt)) {
++			ret = qcom_cpufreq_update_opp(cpu_dev, freq, volt);
++			if (!ret) {
+ 				table[i].frequency = freq;
+ 				dev_dbg(cpu_dev, "index=%d freq=%d, core_count %d\n", i,
+ 				freq, core_count);
+ 			} else {
+-				dev_warn(cpu_dev, "failed to update OPP for freq=%d\n", freq);
++				if (ret != -ENODEV)
++					dev_warn(cpu_dev, "failed to update OPP for freq=%d\n",
++						 freq);
+ 				table[i].frequency = CPUFREQ_ENTRY_INVALID;
+ 			}
+ 
+@@ -278,10 +292,11 @@
+ 			 * as the boost frequency
+ 			 */
+ 			if (prev->frequency == CPUFREQ_ENTRY_INVALID) {
+-				if (!qcom_cpufreq_update_opp(cpu_dev, prev_freq, volt)) {
++				ret = qcom_cpufreq_update_opp(cpu_dev, prev_freq, volt);
++				if (!ret) {
+ 					prev->frequency = prev_freq;
+ 					prev->flags = CPUFREQ_BOOST_FREQ;
+-				} else {
++				} else if (ret != -ENODEV) {
+ 					dev_warn(cpu_dev, "failed to update OPP for freq=%d\n",
+ 						 freq);
+ 				}

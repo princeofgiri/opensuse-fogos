@@ -47,3 +47,4 @@
 0052-media-i2c-add-mot-fogos-front-sensor-driver.patch
 0053-asoc-qcom-sm8250-ignore-pmdown-time-on-dynamic-fe.patch
 0054-leds-flash-add-aw36514-ocp81375-driver.patch
+0055-cpufreq-qcom-hw-stop-on-trailing-base-freq.patch

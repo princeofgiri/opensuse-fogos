@@ -173,6 +173,14 @@ EOF
     fi
 fi
 
+# 3. Allow GTK4/GNOME apps under Breeze icon theme to fall back to Adwaita symbolic icons
+# (e.g. camera-disabled-symbolic, camera-switch-symbolic used by Snapshot).
+BREEZE_INDEX="${FOGOS_BREEZE_INDEX:-/usr/share/icons/breeze/index.theme}"
+if [ -f "$BREEZE_INDEX" ] && grep -q '^Inherits=hicolor$' "$BREEZE_INDEX"; then
+    sed -i 's/^Inherits=hicolor$/Inherits=hicolor,Adwaita/' "$BREEZE_INDEX"
+    changed=1
+fi
+
 if [ "$changed" -eq 1 ]; then
     echo "[+] Plasma Mobile status bar fixes applied"
 else
