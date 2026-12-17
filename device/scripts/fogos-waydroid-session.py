@@ -14,6 +14,7 @@ if WAYDROID_LIB_DIR not in sys.path:
 
 import tools  # noqa: E402
 from tools.interfaces import INotifications  # noqa: E402
+from tools.services import notification_manager  # noqa: E402
 
 _DEDUP_WINDOW_SEC = 2.0
 _REPOPUP_AGE_SEC = 1.5
@@ -188,9 +189,42 @@ def _install_notification_filter() -> None:
     INotifications.add_service = filtered_add_service
 
 
+def _install_notification_dbus_follow() -> None:
+    """Keep Waydroid's notification D-Bus proxy following org.freedesktop.Notifications across restarts."""
+    import dbus
+
+    orig_start = notification_manager.start
+
+    def wrapped_start(args, session):
+        orig_get_object = dbus.bus.BusConnection.get_object
+
+        def patched_get_object(
+            self, bus_name, object_path, introspect=True, follow_name_owner_changes=False, **kwargs
+        ):
+            if bus_name == "org.freedesktop.Notifications":
+                follow_name_owner_changes = True
+            return orig_get_object(
+                self,
+                bus_name,
+                object_path,
+                introspect=introspect,
+                follow_name_owner_changes=follow_name_owner_changes,
+                **kwargs,
+            )
+
+        dbus.bus.BusConnection.get_object = patched_get_object
+        try:
+            return orig_start(args, session)
+        finally:
+            dbus.bus.BusConnection.get_object = orig_get_object
+
+    notification_manager.start = wrapped_start
+
+
 def main() -> int:
     os.umask(0o0022)
     _install_notification_filter()
+    _install_notification_dbus_follow()
     sys.argv = ["waydroid", "session", "start", *sys.argv[1:]]
     return tools.main()
 

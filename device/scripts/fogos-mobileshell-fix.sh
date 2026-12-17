@@ -181,6 +181,58 @@ if [ -f "$BREEZE_INDEX" ] && grep -q '^Inherits=hicolor$' "$BREEZE_INDEX"; then
     changed=1
 fi
 
+# 4. Fix Breeze BusyIndicator OpacityAnimator/RotationAnimator and ProgressBar
+# unconditional Animation.Infinite leaks.
+# - qqc2-breeze-style6 BusyIndicator.qml uses OpacityAnimator/RotationAnimator
+#   which never finish when the window is obscured (lockscreen or DPMS off).
+# - qqc2-breeze-style6 ProgressBar.qml sets `running: true` unconditionally
+#   on its indeterminate NumberAnimation (`duration: 3 * veryLongDuration`,
+#   `loops: Animation.Infinite`), so every NotificationCard / ProgressBar keeps
+#   the entire plasmashell / kscreenlocker_greet main loop ticking at 125 Hz.
+BREEZE_QMLDIR="${FOGOS_BREEZE_QMLDIR:-/usr/lib64/qt6/qml/org/kde/breeze/qmldir}"
+BREEZE_BUSY="${FOGOS_BREEZE_BUSY:-/usr/lib64/qt6/qml/org/kde/breeze/BusyIndicator.qml}"
+BREEZE_PROGRESS="${FOGOS_BREEZE_PROGRESS:-/usr/lib64/qt6/qml/org/kde/breeze/ProgressBar.qml}"
+if [ -f "$BREEZE_QMLDIR" ] && grep -q '^prefer :/qt/qml/org/kde/breeze/$' "$BREEZE_QMLDIR"; then
+    sed -i '\|^prefer :/qt/qml/org/kde/breeze/$|d' "$BREEZE_QMLDIR"
+    changed=1
+fi
+if [ -f "$BREEZE_BUSY" ]; then
+    if grep -q 'OpacityAnimator {' "$BREEZE_BUSY"; then
+        sed -i 's/OpacityAnimator {/NumberAnimation {/' "$BREEZE_BUSY"
+        changed=1
+    fi
+    if grep -q 'RotationAnimator on rotation {' "$BREEZE_BUSY"; then
+        sed -i 's/RotationAnimator on rotation {/RotationAnimation on rotation {/' "$BREEZE_BUSY"
+        changed=1
+    fi
+fi
+if [ -f "$BREEZE_PROGRESS" ] && grep -q '                running: true$' "$BREEZE_PROGRESS"; then
+    sed -i 's/                running: true$/                running: indeterminateFill.visible \&\& Window.visibility !== Window.Hidden/' "$BREEZE_PROGRESS"
+    changed=1
+fi
+
+PC3_QMLDIR="${FOGOS_PC3_QMLDIR:-/usr/lib64/qt6/qml/org/kde/plasma/components/qmldir}"
+PC3_BUSY="${FOGOS_PC3_BUSY:-/usr/lib64/qt6/qml/org/kde/plasma/components/BusyIndicator.qml}"
+if [ -f "$PC3_QMLDIR" ] && grep -q '^prefer :/qt/qml/org/kde/plasma/components/$' "$PC3_QMLDIR"; then
+    sed -i '\|^prefer :/qt/qml/org/kde/plasma/components/$|d' "$PC3_QMLDIR"
+    changed=1
+fi
+if [ -f "$PC3_BUSY" ] && grep -q 'RotationAnimator on rotation {' "$PC3_BUSY"; then
+    sed -i 's/RotationAnimator on rotation {/RotationAnimation on rotation {/' "$PC3_BUSY"
+    changed=1
+fi
+
+# Use PlasmaComponents3.BusyIndicator in InternetIndicator.qml as well so
+# it matches ThumbnailStrip/NotificationJobItem/StartupFeedbackWindows.
+INTERNET_QML="$MODDIR/InternetIndicator.qml"
+if [ -f "$INTERNET_QML" ] && grep -qF 'QQC2.BusyIndicator {' "$INTERNET_QML"; then
+    sed -i 's/QQC2\.BusyIndicator {/PlasmaComponents3.BusyIndicator {/' "$INTERNET_QML"
+    if ! grep -q 'org\.kde\.plasma\.components.*as PlasmaComponents3' "$INTERNET_QML"; then
+        sed -i 's/^import QtQuick\.Controls as QQC2$/import org.kde.plasma.components 3.0 as PlasmaComponents3/' "$INTERNET_QML"
+    fi
+    changed=1
+fi
+
 if [ "$changed" -eq 1 ]; then
     echo "[+] Plasma Mobile status bar fixes applied"
 else

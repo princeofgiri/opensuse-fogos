@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+STATE_DIR="/run/fogos-wake-sync"
+case "${1:-}" in
+    pre)
+        mkdir -p "$STATE_DIR"
+        date +%s > "$STATE_DIR/suspended_at"
+        rm -f "$STATE_DIR/resumed_at"
+        ;;
+    post)
+        mkdir -p "$STATE_DIR"
+        date +%s > "$STATE_DIR/resumed_at"
+        ;;
+esac

@@ -1,0 +1,8 @@
+[Unit]
+Description=Sync network notifications after periodic RTC wakeup and return to suspend
+After=NetworkManager.service ModemManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/fogos/fogos-wake-sync
+TimeoutStartSec=45s

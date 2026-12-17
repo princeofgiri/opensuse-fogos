@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic RTC wakeup for notification sync
+Documentation=man:systemd.timer(5)
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=5s
+WakeSystem=true
+
+[Install]
+WantedBy=timers.target

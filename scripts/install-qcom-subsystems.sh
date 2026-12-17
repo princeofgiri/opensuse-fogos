@@ -47,7 +47,7 @@ install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.con
 gcc -O2 -shared -fPIC -o /usr/lib64/libmm-slot-fix.so \
     "$PROJECT_DIR/src/libmm-slot-fix.c" $(pkg-config --cflags --libs qmi-glib) -ldl
 gcc -O2 -shared -fPIC -o /usr/lib64/libmm-netlink-fix.so \
-    "$PROJECT_DIR/src/libmm-netlink-fix.c" $(pkg-config --cflags --libs glib-2.0) -ldl
+    "$PROJECT_DIR/src/libmm-netlink-fix.c" -ldl
 
 systemctl daemon-reload
 systemctl enable \
