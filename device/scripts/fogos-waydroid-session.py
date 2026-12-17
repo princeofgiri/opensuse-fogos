@@ -18,6 +18,10 @@ from tools.interfaces import INotifications  # noqa: E402
 _DEDUP_WINDOW_SEC = 2.0
 _REPOPUP_AGE_SEC = 1.5
 
+_SUPPRESSED_PACKAGES = {
+    "com.google.android.setupwizard",
+}
+
 _SUMMARY_BODY_RE = re.compile(
     r"^(?:"
     r"\d+\s+(?:new\s+|unread\s+)?messages?(?:\s+(?:from|in)\s+\d+\s+chats?)?|"
@@ -66,6 +70,9 @@ def _install_notification_filter() -> None:
             pkg = str(package_name or "")
             sum_text = str(summary or "").strip()
             body_text = str(body or "").strip()
+            if pkg in _SUPPRESSED_PACKAGES:
+                logging.info("Suppressed Android notification from %s", pkg)
+                return INotifications.ID_NONE
             # WayDroidService always adds 1 click ("default") action; extra actions (>1) indicate real child message cards.
             num_actions = len(actions) if actions else 0
             has_extra_actions = num_actions > 1

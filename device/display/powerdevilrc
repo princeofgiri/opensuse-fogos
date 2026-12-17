@@ -23,6 +23,7 @@ AutoSuspendAction=0
 AutoSuspendIdleTimeoutSec=0
 PowerButtonAction=128
 PowerDownAction=16
+SleepMode=1
 
 [Battery]
 AutoSuspendAction=1
@@ -49,6 +50,7 @@ AutoSuspendAction=1
 AutoSuspendIdleTimeoutSec=180
 PowerButtonAction=128
 PowerDownAction=16
+SleepMode=1
 
 [LowBattery]
 AutoSuspendAction=1
@@ -75,3 +77,4 @@ AutoSuspendAction=1
 AutoSuspendIdleTimeoutSec=60
 PowerButtonAction=128
 PowerDownAction=16
+SleepMode=1
