@@ -246,6 +246,7 @@
 		io-channels = <&pm7250b_adc ADC5_VBAT_SNS>;
 		io-channel-names = "voltage";
 		monitored-battery = <&bat>;
+		power-supplies = <&pm7250b_charger>;
 	};
 };
 

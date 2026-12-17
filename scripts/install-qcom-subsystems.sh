@@ -31,6 +31,7 @@ make -C "$BUILD_TMP/rmtfs"
 install -Dm755 "$BUILD_TMP/rmtfs/rmtfs" /usr/local/bin/rmtfs
 
 install -Dm644 "$PROJECT_DIR/device/modprobe/fogos-qcom.conf" /etc/modprobe.d/fogos-qcom.conf
+install -Dm644 "$PROJECT_DIR/device/network/99-fogos-modem-mtu.conf" /etc/NetworkManager/conf.d/99-fogos-modem-mtu.conf
 install -Dm755 "$PROJECT_DIR/device/scripts/fogos-firmware-loader.sh" /usr/libexec/fogos/fogos-firmware-loader.sh
 install -Dm755 "$PROJECT_DIR/device/scripts/fogos-wifi-modem.sh" /usr/libexec/fogos/fogos-wifi-modem.sh
 install -Dm755 "$PROJECT_DIR/device/scripts/fogos-fsg-mount.sh" /usr/libexec/fogos/fogos-fsg-mount.sh

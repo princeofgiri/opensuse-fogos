@@ -48,3 +48,4 @@
 0053-asoc-qcom-sm8250-ignore-pmdown-time-on-dynamic-fe.patch
 0054-leds-flash-add-aw36514-ocp81375-driver.patch
 0055-cpufreq-qcom-hw-stop-on-trailing-base-freq.patch
+0056-power-supply-generic-adc-battery-fix-status.patch

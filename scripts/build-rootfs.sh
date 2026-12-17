@@ -129,6 +129,7 @@ install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos
 install -Dm644 "$PROJECT_DIR/device/systemd/sleep.conf.d/99-fogos-sleep.conf" "$ROOTFS_DIR/etc/systemd/sleep.conf.d/99-fogos-sleep.conf"
 install -Dm644 "$PROJECT_DIR/device/display/99-fogos-power.conf" "$ROOTFS_DIR/etc/systemd/logind.conf.d/99-fogos-power.conf"
 install -Dm644 "$PROJECT_DIR/device/geoclue/99-fogos-plasma.conf" "$ROOTFS_DIR/etc/geoclue/conf.d/99-fogos-plasma.conf"
+install -Dm644 "$PROJECT_DIR/device/network/99-fogos-modem-mtu.conf" "$ROOTFS_DIR/etc/NetworkManager/conf.d/99-fogos-modem-mtu.conf"
 install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/90-fogos-sensors" "$ROOTFS_DIR/usr/lib/systemd/system-sleep/90-fogos-sensors"
 ln -sfn /run/msm-firmware-loader/dsp "$ROOTFS_DIR/usr/share/qcom/dsp"
 ln -sfn /sys/devices/soc0 "$ROOTFS_DIR/usr/share/qcom/socinfo"
