@@ -233,6 +233,26 @@ if [ -f "$INTERNET_QML" ] && grep -qF 'QQC2.BusyIndicator {' "$INTERNET_QML"; th
     changed=1
 fi
 
+# 5. Prevent negative/zero width during ActionDrawer layout (Qt 6.12) from
+# producing a negative rowCount/pageSize in QuickSettings.qml, which causes
+# PaginateModel to insert hundreds of undefined delegates in minimizedView
+# and push the real quick settings tiles off-screen (upstream commit 7d58ddd8).
+QUICKSETTINGS_QML="$MODDIR/actiondrawer/private/QuickSettings.qml"
+if [ -f "$QUICKSETTINGS_QML" ]; then
+    if grep -qF 'return Math.min(maxRows, Math.min(totalRows, targetRows));' "$QUICKSETTINGS_QML"; then
+        sed -i 's/return Math\.min(maxRows, Math\.min(totalRows, targetRows));/return columnWidth > 0 ? Math.max(0, Math.min(maxRows, Math.min(totalRows, targetRows))) : 0;/' "$QUICKSETTINGS_QML"
+        changed=1
+    fi
+    if grep -qF 'pageSize: Math.min(root.pageSize, root.minimizedColumns)' "$QUICKSETTINGS_QML"; then
+        sed -i 's/pageSize: Math\.min(root\.pageSize, root\.minimizedColumns)/pageSize: Math.max(0, Math.min(root.pageSize, root.minimizedColumns))/' "$QUICKSETTINGS_QML"
+        changed=1
+    fi
+    if grep -qF 'model: Math.ceil(quickSettingsCount / pageSize)' "$QUICKSETTINGS_QML"; then
+        sed -i 's/model: Math\.ceil(quickSettingsCount \/ pageSize)/model: pageSize > 0 ? Math.ceil(quickSettingsCount \/ pageSize) : 0/' "$QUICKSETTINGS_QML"
+        changed=1
+    fi
+fi
+
 if [ "$changed" -eq 1 ]; then
     echo "[+] Plasma Mobile status bar fixes applied"
 else
