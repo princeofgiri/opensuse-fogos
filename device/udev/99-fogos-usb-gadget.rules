@@ -1,0 +1,5 @@
+# Bind USB NCM gadget whenever DWC3 UDC appears (e.g. after switching out of OTG host mode)
+SUBSYSTEM=="udc", KERNEL=="4e00000.usb", ACTION=="add", RUN+="/usr/libexec/fogos/fogos-usb-gadget.sh --ensure"
+
+# Re-assign gadget IP when usb0 is recreated after Host -> Device OTG role transitions
+SUBSYSTEM=="net", ACTION=="add", ENV{DEVTYPE}=="gadget", ENV{ID_PATH}=="platform-4e00000.usb", RUN+="/bin/sh -c '/usr/bin/ip addr replace 172.16.42.1/24 dev $name && /usr/bin/ip link set $name up'"

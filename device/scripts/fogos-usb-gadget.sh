@@ -4,6 +4,8 @@ set -eu
 CONFIGFS="/sys/kernel/config/usb_gadget"
 GADGET="$CONFIGFS/g1"
 HOST_IP="172.16.42.1/24"
+ENSURE_ONLY=0
+[ "${1:-}" = "--ensure" ] && ENSURE_ONLY=1
 
 modprobe libcomposite 2>/dev/null || true
 mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config
@@ -13,21 +15,8 @@ if [ ! -d "$CONFIGFS" ]; then
     exit 0
 fi
 
-UDC=""
-for _ in $(seq 1 40); do
-    UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
-    [ -n "$UDC" ] && break
-    sleep 0.25
-done
-if [ -z "$UDC" ]; then
-    echo "No UDC found, skipping USB gadget setup" >&2
-    exit 0
-fi
-
-# Tear down any pre-existing gadget cleanly before re-creating
-if [ -d "$GADGET" ]; then
-    echo "" > "$GADGET/UDC" 2>/dev/null || true
-else
+# Create gadget configuration if missing (even if currently booted in OTG host mode)
+if [ ! -d "$GADGET" ]; then
     mkdir -p "$GADGET"
     echo "0x18D1" > "$GADGET/idVendor"
     echo "0xD001" > "$GADGET/idProduct"
@@ -48,13 +37,33 @@ else
     ln -sf "$GADGET/functions/$FUNC" "$GADGET/configs/c.1/$FUNC"
 fi
 
-echo "$UDC" > "$GADGET/UDC"
+UDC=""
+if [ "$ENSURE_ONLY" = "1" ]; then
+    UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
+else
+    for _ in $(seq 1 12); do
+        UDC="$(ls /sys/class/udc 2>/dev/null | head -n1 || true)"
+        [ -n "$UDC" ] && break
+        sleep 0.25
+    done
+fi
 
-# Wait briefly for usb0/eth0 gadget network interface
+if [ -z "$UDC" ]; then
+    echo "No UDC currently active (OTG host mode or deferred), gadget bind skipped" >&2
+    exit 0
+fi
+
+CUR_UDC="$(cat "$GADGET/UDC" 2>/dev/null || true)"
+if [ "$CUR_UDC" != "$UDC" ]; then
+    [ -n "$CUR_UDC" ] && echo "" > "$GADGET/UDC" 2>/dev/null || true
+    echo "$UDC" > "$GADGET/UDC"
+fi
+
+# Assign gadget IP when usb0/usb1/eth0 is ready (udev also handles post-OTG re-binds)
 NET_IFACE=""
 for _ in $(seq 1 20); do
     for iface in usb0 usb1 eth0; do
-        if [ -d "/sys/class/net/$iface" ]; then
+        if [ -d "/sys/class/net/$iface" ] && readlink -f "/sys/class/net/$iface" 2>/dev/null | grep -q "4e00000.usb"; then
             NET_IFACE="$iface"
             break
         fi
@@ -64,7 +73,6 @@ for _ in $(seq 1 20); do
 done
 
 if [ -n "$NET_IFACE" ]; then
-    ip addr flush dev "$NET_IFACE" 2>/dev/null || true
-    ip addr add "$HOST_IP" dev "$NET_IFACE" 2>/dev/null || true
+    ip addr replace "$HOST_IP" dev "$NET_IFACE" 2>/dev/null || true
     ip link set "$NET_IFACE" up
 fi
