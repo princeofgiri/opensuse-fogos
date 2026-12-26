@@ -1708,10 +1708,70 @@
 		bias-disable;
 		output-high;
 	};
+
+	qup_i2c7_default: qup-i2c7-default-state {
+		pins = "gpio27", "gpio28";
+		function = "qup11_f1";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	nfc_int_default: nfc-int-default-state {
+		pins = "gpio9";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		input-enable;
+	};
+
+	nfc_enable_default: nfc-enable-default-state {
+		pins = "gpio48";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	nfc_wake_default: nfc-wake-default-state {
+		pins = "gpio135";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	nfc_clk_req_default: nfc-clk-req-default-state {
+		pins = "gpio7";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		input-enable;
+	};
 };
 
 &qupv3_id_1 {
 	status = "okay";
+};
+
+&i2c7 {
+	status = "okay";
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&qup_i2c7_default>;
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	nfc@27 {
+		compatible = "samsung,s3nrn4v-i2c";
+		reg = <0x27>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <9 IRQ_TYPE_LEVEL_HIGH>;
+		en-gpios = <&tlmm 48 GPIO_ACTIVE_HIGH>;
+		wake-gpios = <&tlmm 135 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&nfc_int_default &nfc_enable_default
+			     &nfc_wake_default &nfc_clk_req_default>;
+	};
 };
 
 &i2c10 {

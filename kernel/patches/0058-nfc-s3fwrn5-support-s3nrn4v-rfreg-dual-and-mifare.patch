@@ -1,0 +1,247 @@
+From: Prince of Giri <fogos@example.com>
+Subject: [PATCH] nfc: s3fwrn5: support S3NRN4V dual-opcode RFREG and MIFARE mapping
+
+Add compatible "samsung,s3nrn4v-i2c" to s3fwrn5_i2c and support Samsung
+S3NRN4V's NCI setup sequence:
+1. Configure clock speed via 1-byte NCI_PROP_FW_CFG (0x11 per
+   libnfc-sec-vendor.conf) and upload sec_s3nrn4v_hwreg.bin +
+   sec_s3nrn4v_swreg.bin concatenated via NCI_PROP_RFREG_DUAL (0x2a)
+   inside nci_ops->setup() (between CORE_RESET and CORE_INIT).
+2. Map Samsung proprietary MIFARE Classic RF protocol value 0x80 via
+   nci_ops->get_rfprotocol().
+
+Signed-off-by: Prince of Giri <fogos@example.com>
+---
+diff -ruN a/drivers/nfc/s3fwrn5/core.c b/drivers/nfc/s3fwrn5/core.c
+--- a/drivers/nfc/s3fwrn5/core.c	2026-12-26 11:05:14.853702072 +0700
++++ b/drivers/nfc/s3fwrn5/core.c	2026-12-26 11:05:14.919396805 +0700
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <net/nfc/nci_core.h>
+ 
+ #include "s3fwrn5.h"
+@@ -122,11 +123,43 @@
+ 	return 0;
+ }
+ 
++#define S3FWRN5_RF_PROTOCOL_MIFARE	0x80
++
++static __u32 s3fwrn5_nci_get_rfprotocol(struct nci_dev *ndev, __u8 rf_protocol)
++{
++	return rf_protocol == S3FWRN5_RF_PROTOCOL_MIFARE ?
++		NFC_PROTO_MIFARE_MASK : 0;
++}
++
++static int s3fwrn5_nci_setup(struct nci_dev *ndev)
++{
++	struct s3fwrn5_info *info = nci_get_drvdata(ndev);
++	int ret;
++
++	if (!of_device_is_compatible(info->pdev->of_node, "samsung,s3nrn4v-i2c"))
++		return 0;
++
++	/*
++	 * Program clock speed and concatenated hwreg/swreg between CORE_RESET
++	 * and CORE_INIT; keep going cleanly if blobs are absent.
++	 */
++	ret = s3fwrn5_nci_rf_configure_dual(info, "sec_s3nrn4v_hwreg.bin",
++					    "sec_s3nrn4v_swreg.bin");
++	if (ret < 0)
++		dev_info(&ndev->nfc_dev->dev,
++			 "no s3nrn4v rfreg applied (%d)\n", ret);
++
++	return 0;
++}
++
+ static int s3fwrn5_nci_post_setup(struct nci_dev *ndev)
+ {
+ 	struct s3fwrn5_info *info = nci_get_drvdata(ndev);
+ 	int ret;
+ 
++	if (of_device_is_compatible(info->pdev->of_node, "samsung,s3nrn4v-i2c"))
++		return 0;
++
+ 	if (s3fwrn5_firmware_init(info)) {
+ 		//skip bootloader mode
+ 		return 0;
+@@ -152,6 +185,8 @@
+ 	.open = s3fwrn5_nci_open,
+ 	.close = s3fwrn5_nci_close,
+ 	.send = s3fwrn5_nci_send,
++	.setup = s3fwrn5_nci_setup,
++	.get_rfprotocol = s3fwrn5_nci_get_rfprotocol,
+ 	.post_setup = s3fwrn5_nci_post_setup,
+ 	.prop_ops = s3fwrn5_nci_prop_ops,
+ 	.n_prop_ops = ARRAY_SIZE(s3fwrn5_nci_prop_ops),
+diff -ruN a/drivers/nfc/s3fwrn5/i2c.c b/drivers/nfc/s3fwrn5/i2c.c
+--- a/drivers/nfc/s3fwrn5/i2c.c	2026-12-26 11:05:14.857689645 +0700
++++ b/drivers/nfc/s3fwrn5/i2c.c	2026-12-26 11:05:14.919585751 +0700
+@@ -252,6 +252,7 @@
+ 
+ static const struct of_device_id of_s3fwrn5_i2c_match[] __maybe_unused = {
+ 	{ .compatible = "samsung,s3fwrn5-i2c", },
++	{ .compatible = "samsung,s3nrn4v-i2c", },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, of_s3fwrn5_i2c_match);
+diff -ruN a/drivers/nfc/s3fwrn5/nci.c b/drivers/nfc/s3fwrn5/nci.c
+--- a/drivers/nfc/s3fwrn5/nci.c	2026-12-26 11:05:14.861911786 +0700
++++ b/drivers/nfc/s3fwrn5/nci.c	2026-12-26 11:05:14.919820841 +0700
+@@ -8,6 +8,7 @@
+ 
+ #include <linux/completion.h>
+ #include <linux/firmware.h>
++#include <linux/unaligned.h>
+ 
+ #include "s3fwrn5.h"
+ #include "nci.h"
+@@ -20,7 +21,12 @@
+ 	return 0;
+ }
+ 
+-const struct nci_driver_ops s3fwrn5_nci_prop_ops[4] = {
++const struct nci_driver_ops s3fwrn5_nci_prop_ops[5] = {
++	{
++		.opcode = nci_opcode_pack(NCI_GID_PROPRIETARY,
++				NCI_PROP_RFREG_DUAL),
++		.rsp = s3fwrn5_nci_prop_rsp,
++	},
+ 	{
+ 		.opcode = nci_opcode_pack(NCI_GID_PROPRIETARY,
+ 				NCI_PROP_SET_RFREG),
+@@ -44,6 +50,91 @@
+ };
+ 
+ #define S3FWRN5_RFREG_SECTION_SIZE 252
++#define S3NRN4V_CLK_SPEED 0x11
++
++int s3fwrn5_nci_rf_configure_dual(struct s3fwrn5_info *info,
++				  const char *hw_name, const char *sw_name)
++{
++	struct device *dev = &info->ndev->nfc_dev->dev;
++	struct nci_prop_rfreg_dual_start_cmd start;
++	struct nci_prop_rfreg_dual_stop_cmd stop;
++	struct nci_prop_rfreg_dual_set_cmd set;
++	const struct firmware *hw = NULL, *sw = NULL;
++	u32 checksum = 0;
++	size_t total, off;
++	u8 index = 0;
++	u8 speed = S3NRN4V_CLK_SPEED;
++	int i, ret;
++
++	ret = nci_prop_cmd(info->ndev, NCI_PROP_FW_CFG, sizeof(speed), &speed);
++	if (ret < 0)
++		dev_warn(dev, "s3nrn4v fw_cfg refused (%d)\n", ret);
++
++	ret = request_firmware(&hw, hw_name, dev);
++	if (ret < 0)
++		return ret;
++
++	if (sw_name && request_firmware(&sw, sw_name, dev) < 0)
++		sw = NULL;
++
++	total = hw->size + (sw ? sw->size : 0);
++	for (i = 0; i + 4 <= hw->size; i += 4)
++		checksum += get_unaligned_le32(hw->data + i);
++	if (sw)
++		for (i = 0; i + 4 <= sw->size; i += 4)
++			checksum += get_unaligned_le32(sw->data + i);
++
++	start.sub = NCI_PROP_RFREG_DUAL_START;
++	ret = nci_prop_cmd(info->ndev, NCI_PROP_RFREG_DUAL,
++			   sizeof(start), (__u8 *)&start);
++	if (ret < 0) {
++		dev_err(dev, "unable to start dual rfreg update\n");
++		goto out;
++	}
++
++	for (off = 0; off < total; off += S3FWRN5_RFREG_SECTION_SIZE) {
++		size_t len = min_t(size_t, total - off, S3FWRN5_RFREG_SECTION_SIZE);
++		size_t done = 0;
++
++		while (done < len) {
++			size_t pos = off + done;
++			const u8 *src = (pos < hw->size) ?
++				(hw->data + pos) : (sw->data + pos - hw->size);
++			size_t avail = (pos < hw->size) ?
++				(hw->size - pos) : (sw->size - (pos - hw->size));
++
++			avail = min(avail, len - done);
++			memcpy(set.data + done, src, avail);
++			done += avail;
++		}
++
++		set.sub = NCI_PROP_RFREG_DUAL_SET;
++		set.index = index++;
++		ret = nci_prop_cmd(info->ndev, NCI_PROP_RFREG_DUAL,
++				   len + 2, (__u8 *)&set);
++		if (ret < 0) {
++			dev_err(dev, "dual rfreg error at index %u (%d)\n",
++				set.index, ret);
++			goto out;
++		}
++	}
++
++	stop.sub = NCI_PROP_RFREG_DUAL_STOP;
++	stop.checksum = cpu_to_le16(checksum & 0xffff);
++	ret = nci_prop_cmd(info->ndev, NCI_PROP_RFREG_DUAL,
++			   sizeof(stop), (__u8 *)&stop);
++	if (ret < 0)
++		dev_err(dev, "unable to stop dual rfreg update\n");
++	else
++		dev_info(dev, "s3nrn4v rfreg update complete (%zu bytes, csum 0x%04x)\n",
++			 total, checksum & 0xffff);
++
++out:
++	if (sw)
++		release_firmware(sw);
++	release_firmware(hw);
++	return ret;
++}
+ 
+ int s3fwrn5_nci_rf_configure(struct s3fwrn5_info *info, const char *fw_name)
+ {
+diff -ruN a/drivers/nfc/s3fwrn5/nci.h b/drivers/nfc/s3fwrn5/nci.h
+--- a/drivers/nfc/s3fwrn5/nci.h	2026-12-26 11:05:14.865969126 +0700
++++ b/drivers/nfc/s3fwrn5/nci.h	2026-12-26 11:05:14.919708996 +0700
+@@ -38,6 +38,26 @@
+ 	__u8 status;
+ };
+ 
++#define NCI_PROP_RFREG_DUAL		0x2a
++#define NCI_PROP_RFREG_DUAL_START	0x01
++#define NCI_PROP_RFREG_DUAL_SET		0x02
++#define NCI_PROP_RFREG_DUAL_STOP	0x03
++
++struct nci_prop_rfreg_dual_start_cmd {
++	__u8 sub;
++};
++
++struct nci_prop_rfreg_dual_set_cmd {
++	__u8 sub;
++	__u8 index;
++	__u8 data[252];
++};
++
++struct nci_prop_rfreg_dual_stop_cmd {
++	__u8 sub;
++	__le16 checksum;
++} __packed;
++
+ #define NCI_PROP_FW_CFG		0x28
+ 
+ struct nci_prop_fw_cfg_cmd {
+@@ -50,7 +70,9 @@
+ 	__u8 status;
+ };
+ 
+-extern const struct nci_driver_ops s3fwrn5_nci_prop_ops[4];
++extern const struct nci_driver_ops s3fwrn5_nci_prop_ops[5];
+ int s3fwrn5_nci_rf_configure(struct s3fwrn5_info *info, const char *fw_name);
++int s3fwrn5_nci_rf_configure_dual(struct s3fwrn5_info *info,
++				  const char *hw_name, const char *sw_name);
+ 
+ #endif /* __LOCAL_S3FWRN5_NCI_H_ */

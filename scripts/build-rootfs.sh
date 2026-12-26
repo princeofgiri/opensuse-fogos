@@ -88,6 +88,11 @@ if [ -d "$PROJECT_DIR/device/firmware/qca" ]; then
     install -Dm644 "$PROJECT_DIR/device/firmware/qca/crnv21.bin" \
         "$ROOTFS_DIR/usr/lib/firmware/updates/qca/crnv21.bin"
 fi
+if [ -d "$PROJECT_DIR/device/firmware/nfc" ]; then
+    for nfcfw in "$PROJECT_DIR/device/firmware/nfc/"*; do
+        [ -f "$nfcfw" ] && install -Dm644 "$nfcfw" "$ROOTFS_DIR/usr/lib/firmware/$(basename "$nfcfw")"
+    done
+fi
 # Compatibility symlink for /lib/firmware if not usrmerged
 if [ ! -e "$ROOTFS_DIR/lib/firmware" ] && [ -d "$ROOTFS_DIR/lib" ]; then
     ln -s ../usr/lib/firmware "$ROOTFS_DIR/lib/firmware"
@@ -125,7 +130,8 @@ install -m 0644 "$PROJECT_DIR/device/systemd/tqftpserv.service" "$ROOTFS_DIR/etc
 install -m 0644 "$PROJECT_DIR/device/systemd/rmtfs.service" "$ROOTFS_DIR/etc/systemd/system/rmtfs.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" "$ROOTFS_DIR/etc/systemd/system/pd-mapper.service.d/override.conf"
 install -m 0644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" "$ROOTFS_DIR/etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf"
-install -m 0644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/neard.service.d/override.conf" "$ROOTFS_DIR/etc/systemd/system/neard.service.d/override.conf"
 install -m 0644 "$PROJECT_DIR/device/systemd/hexagonrpcd-adsp-sensorspd.service" "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf" "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/sleep.conf.d/99-fogos-sleep.conf" "$ROOTFS_DIR/etc/systemd/sleep.conf.d/99-fogos-sleep.conf"
@@ -227,7 +233,7 @@ if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
         glibc-locale glibc-lang timezone \
-        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python \
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python neard \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot \
         xdg-desktop-portal-gtk nautilus myspell-id_ID
@@ -303,6 +309,7 @@ systemctl enable fogos-mobileshell-fix.service
 systemctl enable fogos-wake-sync.timer
 systemctl enable fogos-gsm-time-sync.service
 systemctl enable fogos-gsm-time-sync.timer
+[ -f /usr/lib/systemd/system/neard.service ] && systemctl enable neard.service || true
 systemctl --global enable fogos-callaudio-route.service
 systemctl --global enable fogos-waydroid-session.service
 systemctl --global enable fogos-notify-feedback.service

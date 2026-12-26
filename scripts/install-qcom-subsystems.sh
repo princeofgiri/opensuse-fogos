@@ -16,7 +16,7 @@ zypper --non-interactive --gpg-auto-import-keys refresh
 zypper --non-interactive install --no-recommends -- \
     pd-mapper qrtr qrtr-devel systemd-devel gcc make glibc-devel linux-glibc-devel \
     kernel-firmware-ath10k upower alsa-utils alsa-ucm-conf libqmi-tools git-core \
-    ModemManager NetworkManager-wwan glib2-devel libqmi-devel pkg-config
+    ModemManager NetworkManager-wwan glib2-devel libqmi-devel pkg-config neard
 
 BUILD_TMP="$(mktemp -d)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
@@ -44,6 +44,7 @@ install -Dm644 "$PROJECT_DIR/device/systemd/rmtfs.service" /etc/systemd/system/r
 install -Dm644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" /etc/systemd/system/pd-mapper.service.d/override.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" /etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" /etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf
+install -Dm644 "$PROJECT_DIR/device/systemd/neard.service.d/override.conf" /etc/systemd/system/neard.service.d/override.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.service" /etc/systemd/system/fogos-gsm-time-sync.service
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.timer" /etc/systemd/system/fogos-gsm-time-sync.timer
 install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/96-fogos-gsm-time" /usr/lib/systemd/system-sleep/96-fogos-gsm-time
@@ -64,6 +65,7 @@ systemctl enable \
     ModemManager.service \
     fogos-gsm-time-sync.service \
     fogos-gsm-time-sync.timer \
+    neard.service \
     upower.service
 
 echo "[+] Qualcomm subsystem stack installed. Reboot to bring up ADSP, CDSP, modem, and Wi-Fi."
