@@ -49,3 +49,4 @@
 0054-leds-flash-add-aw36514-ocp81375-driver.patch
 0055-cpufreq-qcom-hw-stop-on-trailing-base-freq.patch
 0056-power-supply-generic-adc-battery-fix-status.patch
+0057-media-qcom-venus-add-sm6375-ar50lt-support.patch

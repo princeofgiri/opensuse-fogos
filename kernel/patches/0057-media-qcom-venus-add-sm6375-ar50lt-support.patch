@@ -1,0 +1,352 @@
+From: Fogos Mainline <fogos@example.com>
+Subject: [PATCH] media: qcom: venus: add SM6375 (AR50LT) support
+
+Add support for Qualcomm SM6375 (Motorola Moto G34 5G / fogos) Venus VPU
+("qcom,sm6375-venus"), which uses the AR50_LITE (VIDEO.VE.6.0) core with V6
+register offsets, HFI 4xx firmware-queried buffer requirements, HW_CTRL
+VCODEC0 GDSC, ARP disable via CPU_CS_VCICMD, and VENUS_PAS_ID remote state.
+
+--- a/drivers/media/platform/qcom/venus/core.h
++++ b/drivers/media/platform/qcom/venus/core.h
+@@ -24,7 +24,7 @@
+ #define VDBGFW	"VenusFW  : "
+ 
+ #define VIDC_CLKS_NUM_MAX		4
+-#define VIDC_VCODEC_CLKS_NUM_MAX	2
++#define VIDC_VCODEC_CLKS_NUM_MAX	3
+ #define VIDC_RESETS_NUM_MAX		2
+ 
+ extern int venus_fw_debug;
+--- a/drivers/media/platform/qcom/venus/hfi_venus_io.h
++++ b/drivers/media/platform/qcom/venus/hfi_venus_io.h
+@@ -25,6 +25,9 @@
+ 
+ #define CPU_CS_A2HSOFTINTCLR			0x1c
+ 
++#define CPU_CS_VCICMD				0x20
++#define CPU_CS_VCICMD_ARP_OFF			0x1
++
+ #define VIDC_CTRL_INIT				0x48
+ #define VIDC_CTRL_INIT_RESERVED_BITS31_1_MASK	0xfffffffe
+ #define VIDC_CTRL_INIT_RESERVED_BITS31_1_SHIFT	1
+@@ -56,6 +59,10 @@
+ #define UC_REGION_ADDR				0x64
+ #define UC_REGION_SIZE				0x68
+ 
++#define CPU_CS_AHB_BRIDGE_SYNC_RESET		0x160
++#define CORE_BRIDGE_SW_RESET			BIT(0)
++#define CORE_BRIDGE_HW_RESET_DISABLE		BIT(1)
++
+ #define CPU_CS_H2XSOFTINTEN_V6			0x148
+ 
+ #define CPU_CS_X2RPMH_V6			0x168
+--- a/drivers/media/platform/qcom/venus/core.c
++++ b/drivers/media/platform/qcom/venus/core.c
+@@ -253,14 +253,19 @@ err:
+ 
+ static void venus_assign_register_offsets(struct venus_core *core)
+ {
+-	if (IS_IRIS2(core) || IS_IRIS2_1(core)) {
+-		core->vbif_base = core->base + VBIF_BASE;
++	if (IS_IRIS2(core) || IS_IRIS2_1(core) || IS_AR50_LITE(core)) {
+ 		core->cpu_base = core->base + CPU_BASE_V6;
+ 		core->cpu_cs_base = core->base + CPU_CS_BASE_V6;
+ 		core->cpu_ic_base = core->base + CPU_IC_BASE_V6;
+ 		core->wrapper_base = core->base + WRAPPER_BASE_V6;
+ 		core->wrapper_tz_base = core->base + WRAPPER_TZ_BASE_V6;
+-		core->aon_base = core->base + AON_BASE_V6;
++		if (IS_AR50_LITE(core)) {
++			core->vbif_base = NULL;
++			core->aon_base = NULL;
++		} else {
++			core->vbif_base = core->base + VBIF_BASE;
++			core->aon_base = core->base + AON_BASE_V6;
++		}
+ 	} else {
+ 		core->vbif_base = core->base + VBIF_BASE;
+ 		core->cpu_base = core->base + CPU_BASE;
+@@ -933,6 +938,55 @@ static const struct venus_resources sc72
+ 	.fwname = "qcom/vpu-2.0/venus.mbn",
+ };
+ 
++static const struct freq_tbl sm6375_freq_table[] = {
++	{ 0, 384000000 },
++	{ 0, 300000000 },
++	{ 0, 240000000 },
++	{ 0, 133000000 },
++};
++
++static const struct bw_tbl sm6375_bw_table_enc[] = {
++	{ 489600, 451000, 0, 0, 0 },	/* 1080p @ 60 */
++	{ 244800, 234000, 0, 0, 0 },	/* 1080p @ 30 */
++};
++
++static const struct bw_tbl sm6375_bw_table_dec[] = {
++	{ 489600, 1564000, 0, 0, 0 },	/* 1080p @ 60 */
++	{ 244800,  791000, 0, 0, 0 },	/* 1080p @ 30 */
++	{ 216000,  688000, 0, 0, 0 },	/* 720p @ 60 */
++	{ 108000,  347000, 0, 0, 0 },	/* 720p @ 30 */
++};
++
++static const struct venus_resources sm6375_res = {
++	.freq_tbl = sm6375_freq_table,
++	.freq_tbl_size = ARRAY_SIZE(sm6375_freq_table),
++	.bw_tbl_enc = sm6375_bw_table_enc,
++	.bw_tbl_enc_size = ARRAY_SIZE(sm6375_bw_table_enc),
++	.bw_tbl_dec = sm6375_bw_table_dec,
++	.bw_tbl_dec_size = ARRAY_SIZE(sm6375_bw_table_dec),
++	.clks = { "core", "iface", "bus", "throttle" },
++	.clks_num = 4,
++	.vcodec0_clks = { "vcodec0_core", "vcodec0_bus" },
++	.vcodec_clks_num = 2,
++	.vcodec_pmdomains = (const char *[]) { "venus", "vcodec0" },
++	.vcodec_pmdomains_num = 2,
++	.opp_pmdomain = (const char *[]) { "cx", NULL },
++	.vcodec_num = 1,
++	.max_load = 734400,
++	.hfi_version = HFI_VERSION_4XX,
++	.vpu_version = VPU_VERSION_AR50_LITE,
++	.num_vpp_pipes = 1,
++	.vmem_id = VIDC_RESOURCE_NONE,
++	.vmem_size = 0,
++	.vmem_addr = 0,
++	.dma_mask = 0xe0000000 - 1,
++	.cp_start = 0,
++	.cp_size = 0x70800000,
++	.cp_nonpixel_start = 0x1000000,
++	.cp_nonpixel_size = 0x24800000,
++	.fwname = "venus.mdt",
++};
++
+ static const struct of_device_id venus_dt_match[] = {
+ 	{ .compatible = "qcom,msm8916-venus", .data = &msm8916_res, },
+ 	{ .compatible = "qcom,msm8996-venus", .data = &msm8996_res, },
+@@ -943,6 +997,7 @@ static const struct of_device_id venus_d
+ 	{ .compatible = "qcom,sc7180-venus", .data = &sc7180_res, },
+ 	{ .compatible = "qcom,sc7280-venus", .data = &sc7280_res, },
+ 	{ .compatible = "qcom,sm8250-venus", .data = &sm8250_res, },
++	{ .compatible = "qcom,sm6375-venus", .data = &sm6375_res, },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, venus_dt_match);
+--- a/drivers/media/platform/qcom/venus/firmware.c
++++ b/drivers/media/platform/qcom/venus/firmware.c
+@@ -59,7 +59,8 @@ int venus_set_hw_state(struct venus_core
+ 	int ret;
+ 
+ 	if (core->use_tz) {
+-		ret = qcom_scm_set_remote_state(resume, 0);
++		ret = qcom_scm_set_remote_state(resume,
++						IS_AR50_LITE(core) ? VENUS_PAS_ID : 0);
+ 		if (resume && ret == -EINVAL)
+ 			ret = 0;
+ 		return ret;
+--- a/drivers/media/platform/qcom/venus/hfi_venus.c
++++ b/drivers/media/platform/qcom/venus/hfi_venus.c
+@@ -370,7 +370,7 @@ static void venus_soft_int(struct venus_
+ 	void __iomem *cpu_ic_base = hdev->core->cpu_ic_base;
+ 	u32 clear_bit;
+ 
+-	if (IS_V6(hdev->core))
++	if (IS_V6(hdev->core) || IS_AR50_LITE(hdev->core))
+ 		clear_bit = BIT(CPU_IC_SOFTINT_H2A_SHIFT_V6);
+ 	else
+ 		clear_bit = BIT(CPU_IC_SOFTINT_H2A_SHIFT);
+@@ -494,6 +494,8 @@ static int venus_boot_core(struct venus_
+ 	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core)) {
+ 		writel(0x1, cpu_cs_base + CPU_CS_H2XSOFTINTEN_V6);
+ 		writel(0x0, cpu_cs_base + CPU_CS_X2RPMH_V6);
++	} else if (IS_AR50_LITE(hdev->core)) {
++		writel(0x1, cpu_cs_base + CPU_CS_H2XSOFTINTEN_V6);
+ 	}
+ 
+ 	return ret;
+@@ -537,6 +539,9 @@ static int venus_run(struct venus_hfi_de
+ 	if (hdev->sfr.da)
+ 		writel(hdev->sfr.da, cpu_cs_base + SFR_ADDR);
+ 
++	if (IS_AR50_LITE(hdev->core))
++		writel(CPU_CS_VCICMD_ARP_OFF, cpu_cs_base + CPU_CS_VCICMD);
++
+ 	ret = venus_boot_core(hdev);
+ 	if (ret) {
+ 		dev_err(dev, "failed to reset venus core\n");
+@@ -559,6 +564,9 @@ static int venus_halt_axi(struct venus_h
+ 	u32 mask_val;
+ 	int ret;
+ 
++	if (IS_AR50_LITE(hdev->core))
++		return 0;
++
+ 	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core)) {
+ 		writel(0x3, cpu_cs_base + CPU_CS_X2RPMH_V6);
+ 
+@@ -1132,7 +1140,7 @@ static irqreturn_t venus_isr(struct venu
+ 			hdev->irq_status = status;
+ 	}
+ 	writel(1, cpu_cs_base + CPU_CS_A2HSOFTINTCLR);
+-	if (!(IS_IRIS2(core) || IS_IRIS2_1(core)))
++	if (!(IS_IRIS2(core) || IS_IRIS2_1(core) || IS_AR50_LITE(core)))
+ 		writel(status, wrapper_base + WRAPPER_INTR_CLEAR);
+ 
+ 	return IRQ_WAKE_THREAD;
+@@ -1527,7 +1535,7 @@ static bool venus_cpu_and_video_core_idl
+ 	void __iomem *cpu_cs_base = hdev->core->cpu_cs_base;
+ 	u32 ctrl_status, cpu_status;
+ 
+-	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core))
++	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core) || IS_AR50_LITE(hdev->core))
+ 		cpu_status = readl(wrapper_tz_base + WRAPPER_TZ_CPU_STATUS_V6);
+ 	else
+ 		cpu_status = readl(wrapper_base + WRAPPER_CPU_STATUS);
+@@ -1547,7 +1555,7 @@ static bool venus_cpu_idle_and_pc_ready(
+ 	void __iomem *cpu_cs_base = hdev->core->cpu_cs_base;
+ 	u32 ctrl_status, cpu_status;
+ 
+-	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core))
++	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core) || IS_AR50_LITE(hdev->core))
+ 		cpu_status = readl(wrapper_tz_base + WRAPPER_TZ_CPU_STATUS_V6);
+ 	else
+ 		cpu_status = readl(wrapper_base + WRAPPER_CPU_STATUS);
+--- a/drivers/media/platform/qcom/venus/pm_helpers.c
++++ b/drivers/media/platform/qcom/venus/pm_helpers.c
+@@ -53,7 +53,7 @@ static int core_clks_enable(struct venus
+ 	freq = freq_tbl[freq_tbl_size - 1].freq;
+ 
+ 	for (i = 0; i < res->clks_num; i++) {
+-		if (IS_V6(core)) {
++		if (IS_V6(core) || (IS_AR50_LITE(core) && i == 0)) {
+ 			ret = clk_set_rate(core->clks[i], freq);
+ 			if (ret)
+ 				goto err;
+@@ -271,7 +271,6 @@ static int load_scale_v1(struct venus_in
+ 	}
+ 
+ set_freq:
+-
+ 	ret = core_clks_set_rate(core, freq);
+ 	if (ret) {
+ 		dev_err(dev, "failed to set clock rate %lu (%d)\n",
+@@ -412,7 +411,7 @@ static int vcodec_control_v4(struct venu
+ 	u32 val;
+ 	int ret;
+ 
+-	if (IS_V6(core))
++	if (IS_V6(core) || IS_AR50_LITE(core))
+ 		return dev_pm_genpd_set_hwmode(core->pmdomains->pd_devs[coreid], !enable);
+ 	else if (coreid == VIDC_CORE_ID_1) {
+ 		ctrl = core->wrapper_base + WRAPPER_VCODEC0_MMCC_POWER_CONTROL;
+@@ -444,13 +443,15 @@ static int poweroff_coreid(struct venus_
+ 	int ret;
+ 
+ 	if (coreid_mask & VIDC_CORE_ID_1) {
+-		ret = vcodec_control_v4(core, VIDC_CORE_ID_1, true);
+-		if (ret)
+-			return ret;
++		if (IS_AR50_LITE(core) || !IS_V6(core)) {
++			ret = vcodec_control_v4(core, VIDC_CORE_ID_1, true);
++			if (ret)
++				return ret;
++		}
+ 
+ 		vcodec_clks_disable(core, core->vcodec0_clks);
+ 
+-		if (!IS_V6(core)) {
++		if (!(IS_V6(core) || IS_AR50_LITE(core))) {
+ 			ret = vcodec_control_v4(core, VIDC_CORE_ID_1, false);
+ 			if (ret)
+ 				return ret;
+@@ -468,7 +469,7 @@ static int poweroff_coreid(struct venus_
+ 
+ 		vcodec_clks_disable(core, core->vcodec1_clks);
+ 
+-		if (!IS_V6(core)) {
++		if (!(IS_V6(core) || IS_AR50_LITE(core))) {
+ 			ret = vcodec_control_v4(core, VIDC_CORE_ID_2, false);
+ 			if (ret)
+ 				return ret;
+@@ -491,7 +492,7 @@ static int poweron_coreid(struct venus_c
+ 		if (ret < 0)
+ 			return ret;
+ 
+-		if (!IS_V6(core)) {
++		if (IS_AR50_LITE(core) || !IS_V6(core)) {
+ 			ret = vcodec_control_v4(core, VIDC_CORE_ID_1, true);
+ 			if (ret)
+ 				return ret;
+@@ -511,7 +512,7 @@ static int poweron_coreid(struct venus_c
+ 		if (ret < 0)
+ 			return ret;
+ 
+-		if (!IS_V6(core)) {
++		if (!(IS_V6(core) || IS_AR50_LITE(core))) {
+ 			ret = vcodec_control_v4(core, VIDC_CORE_ID_2, true);
+ 			if (ret)
+ 				return ret;
+@@ -1042,8 +1043,14 @@ static int core_power_v4(struct venus_co
+ 		}
+ 
+ 		ret = core_clks_enable(core);
+-		if (ret < 0 && pmctrl)
++		if (ret < 0 && pmctrl) {
+ 			pm_runtime_put_sync(pmctrl);
++			return ret;
++		}
++
++		if (IS_AR50_LITE(core) && core->has_opp_table &&
++		    core->res->freq_tbl)
++			dev_pm_opp_set_rate(dev, core->res->freq_tbl[core->res->freq_tbl_size - 1].freq);
+ 	} else {
+ 		/* Drop the performance state vote */
+ 		if (core->opp_pmdomain)
+--- a/drivers/media/platform/qcom/venus/hfi_parser.c
++++ b/drivers/media/platform/qcom/venus/hfi_parser.c
+@@ -275,6 +275,48 @@ static int hfi_platform_parser(struct ve
+ 	memset(core->caps, 0, sizeof(*caps) * MAX_CODEC_NUM);
+ 	memcpy(core->caps, caps, sizeof(*caps) * entries);
+ 
++	if (IS_AR50_LITE(core)) {
++		unsigned int i, j;
++
++		/* AR50LT is capped at 1080p and does not support 10-bit or VP8 enc */
++		core->dec_codecs &= ~HFI_VIDEO_CODEC_MPEG2;
++		core->enc_codecs &= ~HFI_VIDEO_CODEC_VP8;
++		for (i = 0; i < entries; i++) {
++			struct hfi_plat_caps *c = &core->caps[i];
++			unsigned int k = 0;
++
++			if (c->codec == HFI_VIDEO_CODEC_MPEG2 ||
++			    (c->domain == VIDC_SESSION_TYPE_ENC &&
++			     c->codec == HFI_VIDEO_CODEC_VP8)) {
++				c->codec = 0;
++				continue;
++			}
++			for (j = 0; j < c->num_caps; j++) {
++				switch (c->caps[j].capability_type) {
++				case HFI_CAPABILITY_FRAME_WIDTH:
++				case HFI_CAPABILITY_FRAME_HEIGHT:
++					c->caps[j].max = min_t(u32, c->caps[j].max, 1920);
++					break;
++				case HFI_CAPABILITY_MBS_PER_FRAME:
++					c->caps[j].max = min_t(u32, c->caps[j].max, 8160);
++					break;
++				case HFI_CAPABILITY_MBS_PER_SECOND:
++					c->caps[j].max = min_t(u32, c->caps[j].max, 734400);
++					break;
++				case HFI_CAPABILITY_BITRATE:
++					c->caps[j].max = min_t(u32, c->caps[j].max, 100000000);
++					break;
++				}
++			}
++			for (j = 0; j < c->num_fmts; j++) {
++				if (c->fmts[j].fmt != HFI_COLOR_FORMAT_YUV420_TP10_UBWC &&
++				    c->fmts[j].fmt != HFI_COLOR_FORMAT_P010)
++					c->fmts[k++] = c->fmts[j];
++			}
++			c->num_fmts = k;
++		}
++	}
++
+ 	return 0;
+ }
+

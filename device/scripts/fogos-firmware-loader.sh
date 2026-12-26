@@ -175,5 +175,6 @@ FS1_TGT="$(readlink /dev/disk/by-partlabel/modemst1 2>/dev/null || true)"
 FS2_TGT="$(readlink /dev/disk/by-partlabel/modemst2 2>/dev/null || true)"
 [ -n "$FS2_TGT" ] && ln -sfn "$FS2_TGT" /dev/disk/by-partlabel/modem_fs2
 
-# Load IPA now that ipa_fws.* is staged and before rmtfs powers remoteproc0
+# Load IPA and Venus now that firmware blobs are staged and before rmtfs powers remoteproc0
 /sbin/modprobe ipa 2>/dev/null || true
+/sbin/modprobe venus_core 2>/dev/null || true
