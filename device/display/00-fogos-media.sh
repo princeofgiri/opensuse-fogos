@@ -1,0 +1,1 @@
+export GST_PLUGIN_FEATURE_RANK="v4l2h264dec:NONE,v4l2h265dec:NONE,v4l2vp8dec:NONE"
