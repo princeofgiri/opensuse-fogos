@@ -9,22 +9,22 @@ for rp in /sys/class/remoteproc/remoteproc1 /sys/class/remoteproc/remoteproc2; d
 done
 
 # Wait for rmtfs to power remoteproc0 (modem)
-for _ in $(seq 1 30); do
+for _ in $(seq 1 75); do
     [ "$(cat /sys/class/remoteproc/remoteproc0/state 2>/dev/null)" = "running" ] && break
-    sleep 0.5
+    sleep 0.2
 done
 
 # Wait for WLFW service (QRTR service 69) from modem before probing ath10k_snoc
-for _ in $(seq 1 20); do
+for _ in $(seq 1 50); do
     qrtr-lookup 2>/dev/null | grep -qE '^[[:space:]]*69[[:space:]]+' && break
-    sleep 0.5
+    sleep 0.2
 done
 
 /sbin/modprobe ath10k_snoc 2>/dev/null || true
 
-for _ in $(seq 1 20); do
+for _ in $(seq 1 50); do
     [ -d /sys/class/net/wlan0 ] && break
-    sleep 0.5
+    sleep 0.2
 done
 
 if [ -d /sys/class/net/wlan0 ]; then
@@ -41,9 +41,9 @@ if [ -d /sys/class/net/wlan0 ]; then
 fi
 
 # Bring up IPA netdev if present
-for _ in $(seq 1 10); do
+for _ in $(seq 1 25); do
     [ -d /sys/class/net/rmnet_ipa0 ] && break
-    sleep 0.5
+    sleep 0.2
 done
 if [ -d /sys/class/net/rmnet_ipa0 ]; then
     ip link set dev rmnet_ipa0 up 2>/dev/null || true

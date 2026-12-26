@@ -26,10 +26,13 @@ if [ ! -f /usr/lib/firmware/qcom/a615_zap.mdt ] && [ -b /dev/disk/by-partlabel/m
     rmdir /run/fogos-modem 2>/dev/null || true
 fi
 
-# fogos: ilitek probe requires chipone to touch the shared SPI/reset bus first
-modprobe chipone_tddi_v2_mmi 2>/dev/null || true
-sleep 5
-modprobe ilitek_v3_mmi 2>/dev/null || true
+# fogos: ilitek probe requires chipone to touch the shared SPI/reset bus first when modular
+if ! grep -qiE 'ILITEK|chipone|focaltech' /proc/bus/input/devices 2>/dev/null && \
+   ! grep -qE 'ilitek_v3_mmi\.ko$' "/lib/modules/$(uname -r)/modules.builtin" 2>/dev/null; then
+    modprobe chipone_tddi_v2_mmi 2>/dev/null || true
+    sleep 5
+    modprobe ilitek_v3_mmi 2>/dev/null || true
+fi
 
 # Default Waydroid Android locale and timezone to Indonesian once initialized
 WAYDROID_BASE_PROP="/var/lib/waydroid/waydroid_base.prop"

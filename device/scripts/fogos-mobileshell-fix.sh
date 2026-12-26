@@ -253,6 +253,24 @@ if [ -f "$QUICKSETTINGS_QML" ]; then
     fi
 fi
 
+# 6. Fix Qt 6.10+ QML syntax error ("Type annotations on default parameters are not supported")
+# in KWin's mobiletaskswitcher effect so the gesture/task switcher loads properly.
+MOBILE_SWITCHER_DIR="${FOGOS_MOBILE_SWITCHER_QMLDIR:-/usr/share/kwin/effects/mobiletaskswitcher/contents/ui}"
+if [ -f "$MOBILE_SWITCHER_DIR/TaskList.qml" ] && grep -qF 'function setTaskOffsetValue(value: int, immediately = false,' "$MOBILE_SWITCHER_DIR/TaskList.qml"; then
+    sed -i 's/function setTaskOffsetValue(value: int, immediately = false,/function setTaskOffsetValue(value, immediately = false,/' "$MOBILE_SWITCHER_DIR/TaskList.qml"
+    changed=1
+fi
+if [ -f "$MOBILE_SWITCHER_DIR/TaskSwitcherHelpers.qml" ]; then
+    if grep -qF 'function openApp(index: int, duration = ' "$MOBILE_SWITCHER_DIR/TaskSwitcherHelpers.qml"; then
+        sed -i 's/function openApp(index: int, duration = /function openApp(index, duration = /' "$MOBILE_SWITCHER_DIR/TaskSwitcherHelpers.qml"
+        changed=1
+    fi
+    if grep -qF 'function animateGoToTaskIndex(index: int, duration = ' "$MOBILE_SWITCHER_DIR/TaskSwitcherHelpers.qml"; then
+        sed -i 's/function animateGoToTaskIndex(index: int, duration = /function animateGoToTaskIndex(index, duration = /' "$MOBILE_SWITCHER_DIR/TaskSwitcherHelpers.qml"
+        changed=1
+    fi
+fi
+
 if [ "$changed" -eq 1 ]; then
     echo "[+] Plasma Mobile status bar fixes applied"
 else

@@ -137,6 +137,20 @@ install -Dm644 "$PROJECT_DIR/device/plymouth/plymouthd.conf" "$ROOTFS_DIR/etc/pl
 install -Dm644 "$PROJECT_DIR/device/systemd/plymouth-start.service.d/10-fogos-splash.conf" "$ROOTFS_DIR/etc/systemd/system/plymouth-start.service.d/10-fogos-splash.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/plymouth-reboot.service.d/10-fogos-splash.conf" "$ROOTFS_DIR/etc/systemd/system/plymouth-reboot.service.d/10-fogos-splash.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/plymouth-poweroff.service.d/10-fogos-splash.conf" "$ROOTFS_DIR/etc/systemd/system/plymouth-poweroff.service.d/10-fogos-splash.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/man-db.timer.d/10-fogos-no-boot-stall.conf" "$ROOTFS_DIR/etc/systemd/system/man-db.timer.d/10-fogos-no-boot-stall.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/fstrim.timer.d/10-fogos-no-boot-stall.conf" "$ROOTFS_DIR/etc/systemd/system/fstrim.timer.d/10-fogos-no-boot-stall.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/zram-generator.conf" "$ROOTFS_DIR/etc/systemd/zram-generator.conf"
+install -Dm644 "$PROJECT_DIR/device/sysctl/99-fogos-zram.conf" "$ROOTFS_DIR/etc/sysctl.d/99-fogos-zram.conf"
+install -Dm644 "$PROJECT_DIR/device/tuned/ppd.conf" "$ROOTFS_DIR/etc/tuned/ppd.conf"
+install -Dm644 "$PROJECT_DIR/device/tuned/profiles/fogos-powersave/tuned.conf" "$ROOTFS_DIR/etc/tuned/profiles/fogos-powersave/tuned.conf"
+install -Dm644 "$PROJECT_DIR/device/tuned/profiles/fogos-balanced/tuned.conf" "$ROOTFS_DIR/etc/tuned/profiles/fogos-balanced/tuned.conf"
+install -Dm644 "$PROJECT_DIR/device/tuned/profiles/fogos-performance/tuned.conf" "$ROOTFS_DIR/etc/tuned/profiles/fogos-performance/tuned.conf"
+if [ -d "$PROJECT_DIR/device/plasma/quicksettings/org.kde.plasma.quicksetting.powerprofile" ]; then
+    install -Dm644 "$PROJECT_DIR/device/plasma/quicksettings/org.kde.plasma.quicksetting.powerprofile/metadata.json" \
+        "$ROOTFS_DIR/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.powerprofile/metadata.json"
+    install -Dm644 "$PROJECT_DIR/device/plasma/quicksettings/org.kde.plasma.quicksetting.powerprofile/contents/ui/main.qml" \
+        "$ROOTFS_DIR/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.powerprofile/contents/ui/main.qml"
+fi
 install -m 0644 "$PROJECT_DIR/device/systemd/hexagonrpcd-adsp-sensorspd.service" "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf" "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/sleep.conf.d/99-fogos-sleep.conf" "$ROOTFS_DIR/etc/systemd/sleep.conf.d/99-fogos-sleep.conf"
@@ -239,7 +253,7 @@ if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
         glibc-locale glibc-lang timezone \
         ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python neard wireless-regdb \
-        plymouth plymouth-theme-opensuse-beat plymouth-scripts \
+        plymouth plymouth-theme-opensuse-beat plymouth-scripts zram-generator tuned tuned-ppd \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot \
         xdg-desktop-portal-gtk nautilus myspell-id_ID
@@ -315,6 +329,7 @@ systemctl enable fogos-mobileshell-fix.service
 systemctl enable fogos-wake-sync.timer
 systemctl enable fogos-gsm-time-sync.service
 systemctl enable fogos-gsm-time-sync.timer
+systemctl enable tuned.service tuned-ppd.service
 [ -f /usr/lib/systemd/system/neard.service ] && systemctl enable neard.service || true
 systemctl --global enable fogos-callaudio-route.service
 systemctl --global enable fogos-waydroid-session.service
@@ -327,6 +342,7 @@ ln -sfn /dev/null /etc/systemd/user/plasma-xembedsniproxy.service
 if [ -x /usr/local/bin/hexagonrpcd ] || [ -x /usr/bin/hexagonrpcd ]; then
     systemctl enable hexagonrpcd-adsp-sensorspd.service
 fi
+chkstat --system || true
 "
 
 # Copy out busybox binary if present for initramfs builder

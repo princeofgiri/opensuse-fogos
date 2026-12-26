@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "opensuse-fogos"
+            }
+        ],
+        "Description": "Power profile quick setting for Plasma Mobile",
+        "Icon": "battery-profile-balanced-symbolic",
+        "Id": "org.kde.plasma.quicksetting.powerprofile",
+        "License": "LGPL-2.0-or-later",
+        "Name": "Power Profile"
+    }
+}
