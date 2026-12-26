@@ -1,0 +1,12 @@
+[Unit]
+Description=Synchronize clock from GSM/LTE NITZ without mobile data
+After=ModemManager.service fogos-wifi-modem.service chronyd.service
+Wants=ModemManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/fogos/fogos-gsm-time-sync --wait
+TimeoutStartSec=60s
+
+[Install]
+WantedBy=multi-user.target

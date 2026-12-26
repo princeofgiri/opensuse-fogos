@@ -36,6 +36,7 @@ install -Dm755 "$PROJECT_DIR/device/scripts/fogos-firmware-loader.sh" /usr/libex
 install -Dm755 "$PROJECT_DIR/device/scripts/fogos-wifi-modem.sh" /usr/libexec/fogos/fogos-wifi-modem.sh
 install -Dm755 "$PROJECT_DIR/device/scripts/fogos-fsg-mount.sh" /usr/libexec/fogos/fogos-fsg-mount.sh
 install -Dm755 "$PROJECT_DIR/device/scripts/fogos-modem-provision.sh" /usr/libexec/fogos/fogos-modem-provision.sh
+install -Dm755 "$PROJECT_DIR/device/scripts/fogos-gsm-time-sync.sh" /usr/libexec/fogos/fogos-gsm-time-sync
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-firmware-loader.service" /etc/systemd/system/fogos-firmware-loader.service
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-wifi-modem.service" /etc/systemd/system/fogos-wifi-modem.service
 install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service" /etc/systemd/system/tqftpserv.service
@@ -43,6 +44,9 @@ install -Dm644 "$PROJECT_DIR/device/systemd/rmtfs.service" /etc/systemd/system/r
 install -Dm644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" /etc/systemd/system/pd-mapper.service.d/override.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" /etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" /etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf
+install -Dm644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.service" /etc/systemd/system/fogos-gsm-time-sync.service
+install -Dm644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.timer" /etc/systemd/system/fogos-gsm-time-sync.timer
+install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/96-fogos-gsm-time" /usr/lib/systemd/system-sleep/96-fogos-gsm-time
 
 gcc -O2 -shared -fPIC -o /usr/lib64/libmm-slot-fix.so \
     "$PROJECT_DIR/src/libmm-slot-fix.c" $(pkg-config --cflags --libs qmi-glib) -ldl
@@ -58,6 +62,8 @@ systemctl enable \
     rmtfs.service \
     fogos-wifi-modem.service \
     ModemManager.service \
+    fogos-gsm-time-sync.service \
+    fogos-gsm-time-sync.timer \
     upower.service
 
 echo "[+] Qualcomm subsystem stack installed. Reboot to bring up ADSP, CDSP, modem, and Wi-Fi."

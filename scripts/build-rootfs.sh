@@ -109,6 +109,7 @@ install -m 0755 "$PROJECT_DIR/device/scripts/fogos-flashlight-helper.py" "$ROOTF
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-waydroid-session.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-waydroid-session"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-notify-feedback.py" "$ROOTFS_DIR/usr/libexec/fogos/fogos-notify-feedback"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-wake-sync.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-wake-sync"
+install -m 0755 "$PROJECT_DIR/device/scripts/fogos-gsm-time-sync.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-gsm-time-sync"
 install -Dm644 "$PROJECT_DIR/device/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf" \
     "$ROOTFS_DIR/usr/share/dbus-1/system.d/org.kde.plasma.mobileshell.flashlighthelper.conf"
 install -Dm644 "$PROJECT_DIR/device/dbus-1/system-services/org.kde.plasma.mobileshell.flashlighthelper.service" \
@@ -133,8 +134,11 @@ install -Dm644 "$PROJECT_DIR/device/geoclue/99-fogos-plasma.conf" "$ROOTFS_DIR/e
 install -Dm644 "$PROJECT_DIR/device/network/99-fogos-modem-mtu.conf" "$ROOTFS_DIR/etc/NetworkManager/conf.d/99-fogos-modem-mtu.conf"
 install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/90-fogos-sensors" "$ROOTFS_DIR/usr/lib/systemd/system-sleep/90-fogos-sensors"
 install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/95-fogos-wake-sync" "$ROOTFS_DIR/usr/lib/systemd/system-sleep/95-fogos-wake-sync"
+install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/96-fogos-gsm-time" "$ROOTFS_DIR/usr/lib/systemd/system-sleep/96-fogos-gsm-time"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-wake-sync.service" "$ROOTFS_DIR/etc/systemd/system/fogos-wake-sync.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/fogos-wake-sync.timer" "$ROOTFS_DIR/etc/systemd/system/fogos-wake-sync.timer"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.service" "$ROOTFS_DIR/etc/systemd/system/fogos-gsm-time-sync.service"
+install -m 0644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.timer" "$ROOTFS_DIR/etc/systemd/system/fogos-gsm-time-sync.timer"
 ln -sfn /run/msm-firmware-loader/dsp "$ROOTFS_DIR/usr/share/qcom/dsp"
 ln -sfn /sys/devices/soc0 "$ROOTFS_DIR/usr/share/qcom/socinfo"
 ln -sfn /run/msm-firmware-loader/mnt/persist-fastrpc/sensors/registry/registry "$ROOTFS_DIR/usr/share/qcom/sensors/registry"
@@ -297,6 +301,8 @@ systemctl enable fogos-early-init.service
 systemctl enable fogos-usb-gadget.service
 systemctl enable fogos-mobileshell-fix.service
 systemctl enable fogos-wake-sync.timer
+systemctl enable fogos-gsm-time-sync.service
+systemctl enable fogos-gsm-time-sync.timer
 systemctl --global enable fogos-callaudio-route.service
 systemctl --global enable fogos-waydroid-session.service
 systemctl --global enable fogos-notify-feedback.service
