@@ -1,6 +1,6 @@
 [Unit]
 Description=Prepare DRM/fbcon before display manager on Motorola fogos
-After=systemd-udev-settle.service fogos-early-init.service
+After=systemd-udev-settle.service fogos-early-init.service plymouth-quit.service
 Before=display-manager.service sddm.service
 
 [Service]

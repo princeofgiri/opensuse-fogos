@@ -133,6 +133,10 @@ install -m 0644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slo
 install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/neard.service.d/override.conf" "$ROOTFS_DIR/etc/systemd/system/neard.service.d/override.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/NetworkManager.service.d/10-fogos-logind.conf" "$ROOTFS_DIR/etc/systemd/system/NetworkManager.service.d/10-fogos-logind.conf"
+install -Dm644 "$PROJECT_DIR/device/plymouth/plymouthd.conf" "$ROOTFS_DIR/etc/plymouth/plymouthd.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/plymouth-start.service.d/10-fogos-splash.conf" "$ROOTFS_DIR/etc/systemd/system/plymouth-start.service.d/10-fogos-splash.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/plymouth-reboot.service.d/10-fogos-splash.conf" "$ROOTFS_DIR/etc/systemd/system/plymouth-reboot.service.d/10-fogos-splash.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/plymouth-poweroff.service.d/10-fogos-splash.conf" "$ROOTFS_DIR/etc/systemd/system/plymouth-poweroff.service.d/10-fogos-splash.conf"
 install -m 0644 "$PROJECT_DIR/device/systemd/hexagonrpcd-adsp-sensorspd.service" "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf" "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/sleep.conf.d/99-fogos-sleep.conf" "$ROOTFS_DIR/etc/systemd/sleep.conf.d/99-fogos-sleep.conf"
@@ -235,6 +239,7 @@ if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
         glibc-locale glibc-lang timezone \
         ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python neard wireless-regdb \
+        plymouth plymouth-theme-opensuse-beat plymouth-scripts \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot \
         xdg-desktop-portal-gtk nautilus myspell-id_ID

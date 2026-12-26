@@ -25,7 +25,7 @@ for req in "$KERNEL_IMAGE" "$DTB_FILE" "$INITRAMFS"; do
     fi
 done
 
-CMDLINE="console=tty0 clk_ignore_unused pd_ignore_unused earlycon fw_devlink=permissive"
+CMDLINE="console=tty0 clk_ignore_unused pd_ignore_unused earlycon fw_devlink=permissive splash plymouth.ignore-serial-consoles"
 if [ -f "$UUID_FILE" ]; then
     CMDLINE="$CMDLINE root=UUID=$(cat "$UUID_FILE") rw rootwait"
 else
