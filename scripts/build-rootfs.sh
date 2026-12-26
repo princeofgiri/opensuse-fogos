@@ -234,7 +234,7 @@ if [ '${OFFLINE:-0}' != '1' ]; then
     zypper --non-interactive --gpg-auto-import-keys refresh
     zypper --non-interactive install --no-recommends udev kmod e2fsprogs busybox-static \
         glibc-locale glibc-lang timezone \
-        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python neard \
+        ModemManager NetworkManager-wwan libqmi-tools geoclue2 qt6-positioning python3-gobject python3-dbus-python neard wireless-regdb \
         v4l-utils libcamera-ipa libcamera-cam gstreamer-plugin-pipewire \
         gstreamer-plugins-good gstreamer-plugins-bad snapshot \
         xdg-desktop-portal-gtk nautilus myspell-id_ID

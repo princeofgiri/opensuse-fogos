@@ -1789,6 +1789,15 @@ EXPORT_SYMBOL_GPL(fsm_add_codec_controls);
 
 void fsm_add_card_controls(struct snd_soc_card *card)
 {
+	struct snd_kcontrol *existing;
+
+	if (!card || !card->snd_card)
+		return;
+	down_read(&card->snd_card->controls_rwsem);
+	existing = snd_ctl_find_id_mixer(card->snd_card, "FSM_Scene");
+	up_read(&card->snd_card->controls_rwsem);
+	if (existing)
+		return;
 	snd_soc_add_card_controls(card, fsm_snd_controls,
 				ARRAY_SIZE(fsm_snd_controls));
 }
