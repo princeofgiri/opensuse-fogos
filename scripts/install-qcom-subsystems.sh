@@ -45,6 +45,7 @@ install -Dm644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" /
 install -Dm644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" /etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" /etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/neard.service.d/override.conf" /etc/systemd/system/neard.service.d/override.conf
+install -Dm644 "$PROJECT_DIR/device/systemd/NetworkManager.service.d/10-fogos-logind.conf" /etc/systemd/system/NetworkManager.service.d/10-fogos-logind.conf
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.service" /etc/systemd/system/fogos-gsm-time-sync.service
 install -Dm644 "$PROJECT_DIR/device/systemd/fogos-gsm-time-sync.timer" /etc/systemd/system/fogos-gsm-time-sync.timer
 install -Dm755 "$PROJECT_DIR/device/systemd/system-sleep/96-fogos-gsm-time" /usr/lib/systemd/system-sleep/96-fogos-gsm-time

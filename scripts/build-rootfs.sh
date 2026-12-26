@@ -77,9 +77,9 @@ mkdir -p "$ROOTFS_DIR/usr/lib/modules" "$ROOTFS_DIR/usr/lib/firmware" \
     "$ROOTFS_DIR/usr/share/qcom/sensors" \
     "$ROOTFS_DIR/usr/libexec/fogos" "$ROOTFS_DIR/usr/bin" "$ROOTFS_DIR/usr/lib64"
 
-cp -a "$KERNEL_STAGING/usr/lib/modules/"* "$ROOTFS_DIR/usr/lib/modules/"
+cp -a --no-preserve=ownership "$KERNEL_STAGING/usr/lib/modules/"* "$ROOTFS_DIR/usr/lib/modules/"
 if [ -d "$FW_STAGING/usr/lib/firmware" ]; then
-    cp -a "$FW_STAGING/usr/lib/firmware/"* "$ROOTFS_DIR/usr/lib/firmware/"
+    cp -a --no-preserve=ownership "$FW_STAGING/usr/lib/firmware/"* "$ROOTFS_DIR/usr/lib/firmware/"
 fi
 # Device-specific WCN3990 firmware must override the generic qca files.
 if [ -d "$PROJECT_DIR/device/firmware/qca" ]; then
@@ -98,7 +98,7 @@ if [ ! -e "$ROOTFS_DIR/lib/firmware" ] && [ -d "$ROOTFS_DIR/lib" ]; then
     ln -s ../usr/lib/firmware "$ROOTFS_DIR/lib/firmware"
 fi
 
-cp -a "$PROJECT_DIR/device/udev/"*.rules "$ROOTFS_DIR/etc/udev/rules.d/"
+cp -a --no-preserve=ownership "$PROJECT_DIR/device/udev/"*.rules "$ROOTFS_DIR/etc/udev/rules.d/"
 install -m 0644 "$PROJECT_DIR/device/modprobe/fogos-qcom.conf" "$ROOTFS_DIR/etc/modprobe.d/fogos-qcom.conf"
 install -Dm644 "$PROJECT_DIR/device/modules-load.d/waydroid.conf" "$ROOTFS_DIR/etc/modules-load.d/waydroid.conf"
 install -m 0755 "$PROJECT_DIR/device/scripts/fogos-early-init.sh" "$ROOTFS_DIR/usr/libexec/fogos/fogos-early-init.sh"
@@ -132,6 +132,7 @@ install -m 0644 "$PROJECT_DIR/device/systemd/pd-mapper.service.d/override.conf" 
 install -m 0644 "$PROJECT_DIR/device/systemd/ModemManager.service.d/10-fogos-slot-fix.conf" "$ROOTFS_DIR/etc/systemd/system/ModemManager.service.d/10-fogos-slot-fix.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/tqftpserv.service.d/10-fogos-fsg.conf" "$ROOTFS_DIR/etc/systemd/system/tqftpserv.service.d/10-fogos-fsg.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/neard.service.d/override.conf" "$ROOTFS_DIR/etc/systemd/system/neard.service.d/override.conf"
+install -Dm644 "$PROJECT_DIR/device/systemd/NetworkManager.service.d/10-fogos-logind.conf" "$ROOTFS_DIR/etc/systemd/system/NetworkManager.service.d/10-fogos-logind.conf"
 install -m 0644 "$PROJECT_DIR/device/systemd/hexagonrpcd-adsp-sensorspd.service" "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service"
 install -m 0644 "$PROJECT_DIR/device/systemd/iio-sensor-proxy.service.d/10-fogos-sensors.conf" "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service.d/10-fogos-sensors.conf"
 install -Dm644 "$PROJECT_DIR/device/systemd/sleep.conf.d/99-fogos-sleep.conf" "$ROOTFS_DIR/etc/systemd/sleep.conf.d/99-fogos-sleep.conf"
@@ -178,13 +179,13 @@ if [ -f "$PROJECT_DIR/device/alsa/wireplumber/51-fogos-camera.conf" ]; then
 fi
 
 if [ -d "$SHIMS_STAGING/usr/bin" ]; then
-    cp -a "$SHIMS_STAGING/usr/bin/"* "$ROOTFS_DIR/usr/bin/" 2>/dev/null || true
+    cp -a --no-preserve=ownership "$SHIMS_STAGING/usr/bin/"* "$ROOTFS_DIR/usr/bin/" 2>/dev/null || true
 fi
 if [ -d "$SHIMS_STAGING/usr/lib64" ]; then
-    cp -a "$SHIMS_STAGING/usr/lib64/"* "$ROOTFS_DIR/usr/lib64/" 2>/dev/null || true
+    cp -a --no-preserve=ownership "$SHIMS_STAGING/usr/lib64/"* "$ROOTFS_DIR/usr/lib64/" 2>/dev/null || true
 fi
 if [ -d "$SENSORS_STAGING" ]; then
-    cp -a "$SENSORS_STAGING/"* "$ROOTFS_DIR/" 2>/dev/null || true
+    cp -a --no-preserve=ownership "$SENSORS_STAGING/"* "$ROOTFS_DIR/" 2>/dev/null || true
 fi
 
 # Generate deterministic or fresh UUID for /etc/fstab and ext4 filesystem
